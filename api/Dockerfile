@@ -3,8 +3,10 @@ WORKDIR /app
 COPY pom.xml .
 RUN mvn -B dependency:go-offline
 COPY src ./src
-# Testes unitários + spotless no build; surefire exclui *IntegrationTest/*MigrationTest (sem Docker)
-RUN mvn -B clean verify
+# Testes unitários + spotless no build. As ITs (*IntegrationTest/*MigrationTest, failsafe) usam
+# Testcontainers e precisam de Docker, que não existe dentro do build da Render: -DskipITs pula só
+# o failsafe. As ITs continuam obrigatórias no CI (.github/workflows/ci.yml roda o verify completo).
+RUN mvn -B clean verify -DskipITs
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
