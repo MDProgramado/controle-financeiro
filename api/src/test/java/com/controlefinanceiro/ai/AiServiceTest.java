@@ -149,7 +149,7 @@ class AiServiceTest {
   }
 
   @Test
-  @DisplayName("dados reais vao em mensagem separada, entre tags, fora do system prompt")
+  @DisplayName("dados reais vao prefixados na mensagem do usuario, entre tags, fora do system")
   void dadosReaisDaEmpresaVaoNoPromptEnviadoIa() {
     when(contextoService.montarContexto(1L, 7L)).thenReturn("Totais por mês: novembro de 2026");
     when(aiClient.completar(any(), anyLong())).thenReturn("CONSULTA|R$ 1.234,56");
