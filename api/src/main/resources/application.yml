@@ -104,6 +104,9 @@ ai:
     # zdr=true (somente endpoints Zero Data Retention).
     data-collection: ${AI_OPENROUTER_DATA_COLLECTION:deny}
     zdr: ${AI_OPENROUTER_ZDR:true}
+    # ZDR dos embeddings (RAG), separado do chat/extração: se o modelo de embedding não tiver
+    # endpoint ZDR, o RAG loga ERROR e o /api/ai/rag/status mostra "alertaEmbedding".
+    embedding-zdr: ${AI_OPENROUTER_EMBEDDING_ZDR:true}
     # Cascata de modelos do chat (separados por vírgula). O cliente tenta em ordem,
     # respeitando o orçamento total de tempo do chat. Primário fixo; secundário configurável.
     modelos: ${AI_OPENROUTER_MODELOS:google/gemma-4-31b-it,${AI_OPENROUTER_MODELO_SECUNDARIO:google/gemma-4-26b-a4b-it}}

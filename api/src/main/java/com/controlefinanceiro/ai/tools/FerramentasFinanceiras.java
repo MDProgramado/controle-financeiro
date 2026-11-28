@@ -286,12 +286,15 @@ public class FerramentasFinanceiras {
   public ResultadoFerramenta consultarBaseConhecimento(JsonNode args, ContextoFerramenta contexto) {
     String consulta = args != null && args.hasNonNull("query") ? args.path("query").asText() : "";
     int topK = Math.max(1, Math.min(intDe(args, "topK", 5), 10));
-    List<RagTrecho> trechos = ragSearchService.buscar(consulta, topK);
+    RagSearchService.ResultadoBusca busca = ragSearchService.buscarComUso(consulta, topK);
+    List<RagTrecho> trechos = busca == null ? null : busca.trechos();
+    // Uso do embedding da consulta: entra no ai_uso_diario da mensagem (via AiService).
+    List<com.controlefinanceiro.ai.UsoIa> usos = busca == null ? List.of() : busca.usos();
     if (trechos == null || trechos.isEmpty()) {
       ObjectNode vazio = MAPPER.createObjectNode();
       vazio.set("trechos", MAPPER.createArrayNode());
       vazio.put("aviso", "nenhuma fonte relevante encontrada");
-      return new ResultadoFerramenta(vazio.toString(), List.of());
+      return new ResultadoFerramenta(vazio.toString(), List.of(), usos);
     }
 
     ArrayNode array = MAPPER.createArrayNode();
@@ -316,7 +319,7 @@ public class FerramentasFinanceiras {
     ObjectNode json = MAPPER.createObjectNode();
     json.put("consulta", consulta);
     json.set("trechos", array);
-    return new ResultadoFerramenta(json.toString(), citacoes);
+    return new ResultadoFerramenta(json.toString(), citacoes, usos);
   }
 
   private ObjectNode grupoJson(BigDecimal total, BigDecimal renda, BigDecimal alvo) {

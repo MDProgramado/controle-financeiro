@@ -295,6 +295,7 @@ Current code avoids obvious body logging in several places (`WhatsappEnvioServic
 - Toda requisição à OpenRouter envia `"provider": {"data_collection": "deny", "zdr": true}`: só provedores que não coletam nem treinam com os dados, e só endpoints Zero Data Retention (sem retenção).
 - Os padrões de modelo são pagos; modelos `:free` só via env var, apenas em desenvolvimento e nunca com dados reais.
 - Se nenhum provedor atende à política para um modelo, a cascata avança para o próximo e registra WARN.
+- Embeddings (RAG) têm ZDR próprio em `ai.openrouter.embedding-zdr` (padrão `true`). Se o `/embeddings` responder que não há provedor compatível, a ingestão e a busca logam ERROR, `GET /api/ai/rag/status` mostra `alertaEmbedding` ("modelo de embedding sem provedor compatível com a política de dados") e a busca segue só lexical. O uso do embedding da busca entra no `ai_uso_diario` da mensagem (operação `embedding`).
 - Logs não registram conteúdo de mensagens nem respostas da IA, só modelo, finish_reason, tokens, latência e resultado.
 
 **Observabilidade e custo:** métricas `ia.tokens`, `ia.custo.usd`, `ia.chamadas` e `ia.latencia` (tags: modelo, operação, tipo e resultado; nunca empresa ou usuário) em `/actuator/prometheus`. O custo por cliente fica em `ai_uso_diario` (`GET /api/admin/ia/uso`, ADMIN, escopo do JWT).

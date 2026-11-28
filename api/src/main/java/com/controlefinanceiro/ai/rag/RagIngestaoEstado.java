@@ -10,6 +10,21 @@ public class RagIngestaoEstado {
 
   private RagIngestaoStatus atual = new RagIngestaoStatus("PARADO", 0, 0, null, null, null);
 
+  /** Último problema de política de dados do embedding (ingestão ou busca); null = sem alerta. */
+  private volatile String alertaEmbedding;
+
+  public void registrarAlertaEmbedding(String alerta) {
+    this.alertaEmbedding = alerta;
+  }
+
+  public void limparAlertaEmbedding() {
+    this.alertaEmbedding = null;
+  }
+
+  public String alertaEmbedding() {
+    return alertaEmbedding;
+  }
+
   public synchronized boolean reservar() {
     if ("EM_ANDAMENTO".equals(atual.situacao())) {
       return false;

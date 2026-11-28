@@ -160,6 +160,7 @@ public class AiService {
             new ResultadoFerramenta(
                 "Não foi possível executar a ferramenta solicitada com segurança.", List.of());
       }
+      usos.addAll(resultado.usos());
       if (resultado.citacoes() != null && !resultado.citacoes().isEmpty()) {
         citacoes = resultado.citacoes();
       }

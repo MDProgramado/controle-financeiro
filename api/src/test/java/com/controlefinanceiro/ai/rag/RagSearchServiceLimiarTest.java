@@ -24,7 +24,7 @@ class RagSearchServiceLimiarTest {
   @Test
   @DisplayName("trecho abaixo do limiar é descartado; acima é mantido; limiar vai para o SQL")
   void descartaAbaixoDoLimiar() {
-    EmbeddingClient embedding = mock(EmbeddingClient.class);
+    EmbeddingClient embedding = mock(EmbeddingClient.class, org.mockito.Answers.CALLS_REAL_METHODS);
     when(embedding.embedir(any())).thenReturn(List.of(new float[] {0.1f}));
     RagChunkRepository repo = mock(RagChunkRepository.class);
     when(repo.buscarPorVetor(any(), anyInt(), anyDouble()))
@@ -43,7 +43,7 @@ class RagSearchServiceLimiarTest {
   @Test
   @DisplayName("nada acima do limiar e nada na busca lexical: lista vazia")
   void semNadaRelevanteListaVazia() {
-    EmbeddingClient embedding = mock(EmbeddingClient.class);
+    EmbeddingClient embedding = mock(EmbeddingClient.class, org.mockito.Answers.CALLS_REAL_METHODS);
     when(embedding.embedir(any())).thenReturn(List.of(new float[] {0.1f}));
     RagChunkRepository repo = mock(RagChunkRepository.class);
     when(repo.buscarPorVetor(any(), anyInt(), anyDouble()))
@@ -56,7 +56,7 @@ class RagSearchServiceLimiarTest {
   @Test
   @DisplayName("busca lexical continua somando resultados")
   void lexicalSoma() {
-    EmbeddingClient embedding = mock(EmbeddingClient.class);
+    EmbeddingClient embedding = mock(EmbeddingClient.class, org.mockito.Answers.CALLS_REAL_METHODS);
     when(embedding.embedir(any())).thenReturn(List.of(new float[] {0.1f}));
     RagChunkRepository repo = mock(RagChunkRepository.class);
     when(repo.buscarPorVetor(any(), anyInt(), anyDouble())).thenReturn(List.of());

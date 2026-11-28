@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 public class RagIngestionService {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final org.slf4j.Logger LOG =
+      org.slf4j.LoggerFactory.getLogger(RagIngestionService.class);
 
   private final EmbeddingClient embeddingClient;
   private final RagChunkRepository repository;
@@ -63,7 +65,17 @@ public class RagIngestionService {
         batches++;
       }
       estado.concluir();
+      estado.limparAlertaEmbedding();
       return new RagIngestaoResultado(metas.size(), batches);
+    } catch (EmbeddingSemProvedorException e) {
+      LOG.error(
+          "Ingestão do RAG interrompida: {} (modelo {}). Ajuste ai.openrouter.embedding-model ou"
+              + " ai.openrouter.embedding-zdr.",
+          EmbeddingSemProvedorException.MENSAGEM,
+          e.getModelo());
+      estado.registrarAlertaEmbedding(EmbeddingSemProvedorException.MENSAGEM);
+      estado.falhar(EmbeddingSemProvedorException.MENSAGEM);
+      throw e;
     } catch (RuntimeException e) {
       estado.falhar(e.getMessage());
       throw e;

@@ -311,15 +311,24 @@ public class AiClient {
    * para o modelo (HTTP 404 ou 400 citando provedor/endpoint/política). Trocar de modelo resolve.
    */
   private boolean semProvedorCompativel(int status, RestClientResponseException e) {
-    if (status != 404 && status != 400) return false;
     try {
-      String body = e.getResponseBodyAsString();
-      if (body == null) return false;
-      String b = body.toLowerCase(java.util.Locale.ROOT);
-      return b.contains("provider") || b.contains("endpoints found") || b.contains("data policy");
+      return semProvedorCompativel(status, e.getResponseBodyAsString());
     } catch (RuntimeException ex) {
       return false;
     }
+  }
+
+  /**
+   * Heurística (a OpenRouter não documenta status/mensagem): 404/400 cujo corpo cita provider,
+   * "endpoints found" ou "data policy" = nenhum provedor atende à política de dados exigida.
+   * Compartilhada com o cliente de embeddings.
+   */
+  public static boolean semProvedorCompativel(int status, String body) {
+    if ((status != 404 && status != 400) || body == null) {
+      return false;
+    }
+    String b = body.toLowerCase(java.util.Locale.ROOT);
+    return b.contains("provider") || b.contains("endpoints found") || b.contains("data policy");
   }
 
   private boolean recuperavel(int status) {
