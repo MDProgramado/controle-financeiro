@@ -25,7 +25,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
-    properties = "ai.memoria.retencao-dias=90")
+    properties = {
+      "ai.memoria.retencao-dias=90",
+      // A limpeza da inicialização correria em paralelo com a semeadura deste teste.
+      "ai.memoria.retencao-na-inicializacao=false"
+    })
 @ActiveProfiles("it")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AiMemoriaRetencaoIntegrationTest {
@@ -42,6 +46,7 @@ class AiMemoriaRetencaoIntegrationTest {
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private AiMemoriaRetencaoJob job;
+  @Autowired private AiMemoriaRetencaoService service;
 
   private Long empresa;
   private Long usuario;
@@ -121,7 +126,7 @@ class AiMemoriaRetencaoIntegrationTest {
     Long vaziaRecente = sessao("vazia-recente", RECENTE);
     Long vaziaAntiga = sessao("vazia-antiga", ANTIGO);
 
-    AiMemoriaRetencaoJob.Resultado r = job.limpar(AGORA);
+    AiMemoriaRetencaoService.Resultado r = service.limpar(AGORA, job.retencaoDias());
 
     assertThat(r.mensagens()).isGreaterThanOrEqualTo(3);
     assertThat(r.sessoes()).isGreaterThanOrEqualTo(2);
@@ -147,5 +152,38 @@ class AiMemoriaRetencaoIntegrationTest {
     assertThat(agendamento.cron()).isEqualTo("${ai.memoria.retencao-cron:0 30 3 * * *}");
     assertThat(agendamento.zone()).isEqualTo("America/Sao_Paulo");
     assertThat(job.retencaoDias()).isEqualTo(90);
+  }
+
+  @Test
+  @DisplayName("os dois DELETEs são uma transação só, também pelo caminho agendado (executar)")
+  void deletesNaMesmaTransacao() {
+    Long sessao = sessao("rollback", ANTIGO);
+    mensagem(sessao, "antiga a", ANTIGO);
+    mensagem(sessao, "antiga b", ANTIGO);
+    Long outra = sessao("rollback-vazia", ANTIGO);
+    // Trigger temporário: o 2º DELETE (sessões vazias) falha nesta empresa.
+    jdbc.execute(
+        "CREATE OR REPLACE FUNCTION falha_retencao_teste() RETURNS trigger AS $$ BEGIN"
+            + " IF OLD.empresa_id = "
+            + empresa
+            + " THEN RAISE EXCEPTION 'falha forçada'; END IF; RETURN OLD; END $$ LANGUAGE plpgsql");
+    jdbc.execute(
+        "CREATE TRIGGER trg_falha_retencao_teste BEFORE DELETE ON ai_memoria_sessao"
+            + " FOR EACH ROW EXECUTE FUNCTION falha_retencao_teste()");
+    try {
+      job.executar(); // Instant.now(): 2026-01-01 está além dos 90 dias; erro é engolido
+
+      // Rollback do 1º DELETE: as mensagens antigas continuam lá.
+      assertThat(mensagens(sessao)).isEqualTo(2);
+      assertThat(existe(outra)).isTrue();
+    } finally {
+      jdbc.execute("DROP TRIGGER IF EXISTS trg_falha_retencao_teste ON ai_memoria_sessao");
+      jdbc.execute("DROP FUNCTION IF EXISTS falha_retencao_teste()");
+    }
+
+    job.executar();
+    assertThat(mensagens(sessao)).isZero();
+    assertThat(existe(sessao)).isFalse();
+    assertThat(existe(outra)).isFalse();
   }
 }
