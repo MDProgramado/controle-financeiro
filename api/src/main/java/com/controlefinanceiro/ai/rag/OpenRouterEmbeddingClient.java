@@ -1,6 +1,7 @@
 package com.controlefinanceiro.ai.rag;
 
 import com.controlefinanceiro.ai.AiClient;
+import com.controlefinanceiro.ai.OpenRouterHttp;
 import com.controlefinanceiro.ai.UsoIa;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,7 +16,6 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -50,19 +50,9 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
     this.dataCollection = dataCollection;
     this.zdr = zdr;
     this.configurado = apiKey != null && !apiKey.isBlank();
-    SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
-    fabrica.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
-    fabrica.setReadTimeout(Duration.ofMillis(readTimeoutMs));
     this.restClient =
         configurado
-            ? RestClient.builder()
-                .requestFactory(fabrica)
-                .baseUrl("https://openrouter.ai/api/v1")
-                .defaultHeader("Authorization", "Bearer " + apiKey)
-                .defaultHeader("HTTP-Referer", "https://controlefinanceiro.app")
-                .defaultHeader("X-Title", "Controle Financeiro IA")
-                .defaultHeader("Accept", MediaType.APPLICATION_JSON_VALUE)
-                .build()
+            ? OpenRouterHttp.criar(OpenRouterHttp.BASE_URL, apiKey, connectTimeoutMs, readTimeoutMs)
             : null;
   }
 
