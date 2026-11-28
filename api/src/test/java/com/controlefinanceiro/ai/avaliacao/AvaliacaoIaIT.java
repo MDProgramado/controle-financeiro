@@ -84,6 +84,7 @@ class AvaliacaoIaIT {
   private Long usuarioId;
   private long chunksRag;
   private BigDecimal custoRag = BigDecimal.ZERO;
+  private String falhaRag;
 
   @BeforeAll
   void preparar() {
@@ -117,7 +118,12 @@ class AvaliacaoIaIT {
     // -Davaliacao.rag=false pula a ingestão (iteração rápida; os casos "com fonte" falham).
     if (Boolean.parseBoolean(System.getProperty("avaliacao.rag", "true"))) {
       BigDecimal custoAntes = custoEmbedding();
-      ragIngestion.ingestirSync(CORPUS.toString());
+      try {
+        ragIngestion.ingestirSync(CORPUS.toString());
+      } catch (RuntimeException e) {
+        // Mesmo estado que a produção teria: a avaliação segue e o relatório registra a falha.
+        falhaRag = e.getClass().getSimpleName() + ": " + e.getMessage();
+      }
       custoRag = custoEmbedding().subtract(custoAntes);
     }
     chunksRag = ragRepository.contar();
@@ -205,7 +211,8 @@ class AvaliacaoIaIT {
             env.getProperty("ai.motor", "legado"),
             aiClient.modelosDaCascata(),
             chunksRag,
-            custoRag);
+            custoRag,
+            falhaRag);
     Files.createDirectories(RELATORIO.getParent());
     Files.writeString(
         RELATORIO, RelatorioAvaliacao.gerar(contexto, resultados), StandardCharsets.UTF_8);

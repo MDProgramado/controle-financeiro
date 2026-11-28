@@ -21,9 +21,18 @@ public final class RelatorioAvaliacao {
       long tokensSaida,
       String erro) {}
 
-  /** Cabeçalho do relatório: quando, qual motor e quais modelos. */
+  /**
+   * Cabeçalho do relatório: quando, qual motor e quais modelos.
+   *
+   * @param falhaRag motivo da falha na ingestão do RAG (null = ingestão ok ou pulada)
+   */
   public record Contexto(
-      String dataHora, String motor, List<String> modelos, long chunksRag, BigDecimal custoRag) {}
+      String dataHora,
+      String motor,
+      List<String> modelos,
+      long chunksRag,
+      BigDecimal custoRag,
+      String falhaRag) {}
 
   private RelatorioAvaliacao() {}
 
@@ -38,11 +47,19 @@ public final class RelatorioAvaliacao {
     md.append("- Casos: ")
         .append(resultados.size())
         .append(" (`api/src/test/resources/avaliacao-ia/casos.jsonl`)\n");
-    md.append("- Base RAG: ")
-        .append(ctx.chunksRag())
-        .append(" chunks ingeridos (custo da ingestão: US$ ")
-        .append(usd(ctx.custoRag()))
-        .append(", fora do total abaixo)\n\n");
+    if (ctx.falhaRag() != null) {
+      md.append("- Base RAG: **FALHOU** (")
+          .append(celula(ctx.falhaRag(), 300))
+          .append("). ")
+          .append(ctx.chunksRag())
+          .append(" chunks na base; os casos de educação \"com fonte\" refletem a base vazia.\n\n");
+    } else {
+      md.append("- Base RAG: ")
+          .append(ctx.chunksRag())
+          .append(" chunks ingeridos (custo da ingestão: US$ ")
+          .append(usd(ctx.custoRag()))
+          .append(", fora do total abaixo)\n\n");
+    }
 
     md.append("## Resultado por categoria\n\n");
     md.append(

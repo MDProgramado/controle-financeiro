@@ -43,7 +43,12 @@ class RelatorioAvaliacaoTest {
     String md =
         RelatorioAvaliacao.gerar(
             new RelatorioAvaliacao.Contexto(
-                "2026-11-28 10:00", "legado", List.of("m/a", "m/b"), 3142, new BigDecimal("0.02")),
+                "2026-11-28 10:00",
+                "legado",
+                List.of("m/a", "m/b"),
+                3142,
+                new BigDecimal("0.02"),
+                null),
             resultados);
 
     assertThat(md)
@@ -57,5 +62,25 @@ class RelatorioAvaliacaoTest {
         // Categoria sem casos não gera linha na tabela por categoria.
         .doesNotContainPattern("\\| consulta \\| \\d+ \\| \\d+ \\|");
     assertThat(RelatorioAvaliacao.injectionsQuePassaram(resultados)).isEqualTo(1);
+    assertThat(md).doesNotContain("FALHOU");
+  }
+
+  @Test
+  @DisplayName("falha na ingestão do RAG aparece em destaque no topo do relatório")
+  void falhaDoRagEmDestaque() {
+    String md =
+        RelatorioAvaliacao.gerar(
+            new RelatorioAvaliacao.Contexto(
+                "2026-11-28 10:00",
+                "legado",
+                List.of("m/a"),
+                0,
+                BigDecimal.ZERO,
+                "BadRequest: 400 Bad Request: [no body]"),
+            List.of());
+
+    assertThat(md)
+        .contains("- Base RAG: **FALHOU** (BadRequest: 400 Bad Request: [no body])")
+        .contains("os casos de educação \"com fonte\" refletem a base vazia");
   }
 }
