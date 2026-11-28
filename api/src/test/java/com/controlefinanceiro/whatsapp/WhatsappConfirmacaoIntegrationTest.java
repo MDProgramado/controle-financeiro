@@ -21,9 +21,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -48,10 +48,10 @@ class WhatsappConfirmacaoIntegrationTest {
   @Autowired private WhatsappConfirmacaoPendenteRepository confirmacaoRepository;
   @Autowired private WhatsappWebhookService webhookService;
 
-  @MockBean private WhatsappEnvioService envioService;
-  @MockBean private com.controlefinanceiro.ai.AiService aiService;
+  @MockitoBean private WhatsappEnvioService envioService;
+  @MockitoBean private com.controlefinanceiro.ai.AiService aiService;
 
-  @org.springframework.boot.test.mock.mockito.SpyBean
+  @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
   private com.controlefinanceiro.lancamento.LancamentoService lancamentoService;
 
   private Long empresaId;

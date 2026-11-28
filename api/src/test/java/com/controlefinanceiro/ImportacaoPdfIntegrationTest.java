@@ -34,7 +34,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -47,6 +46,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -57,7 +57,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * Testes de integração da importação de PDFs (fase 5, 05-04) com PostgreSQL real e Flyway completo
  * (padrão P6).
  *
- * <p>A IA é mockada ({@code @MockBean AiClient}) — sem rede e sem custo de cota. Os PDFs são
+ * <p>A IA é mockada ({@code @MockitoBean AiClient}) — sem rede e sem custo de cota. Os PDFs são
  * gerados em memória com o próprio PDFBox (com texto e sem texto). Garantias validadas: staging
  * gravado e NADA em lancamento/conta_a_pagar (D-02); reenvio = DUPLICADO (D-09); PDF digitalizado =
  * SEM_TEXTO e lote segue (D-12); IA indisponível com lote inteiro perdido → 503 (D-23); isolamento
@@ -101,7 +101,7 @@ class ImportacaoPdfIntegrationTest {
 
   @Autowired private PasswordEncoder passwordEncoder;
 
-  @MockBean private AiClient aiClient;
+  @MockitoBean private AiClient aiClient;
 
   @LocalServerPort private int localServerPort;
 

@@ -201,9 +201,9 @@ public class FerramentasFinanceiras {
     json.set("categorias", categorias);
 
     ObjectNode gruposJson = json.putObject("grupos");
-    gruposJson.put("NECESSIDADE", grupoJson(totais.get("NECESSIDADE"), renda, ALVO_NECESSIDADE));
-    gruposJson.put("DESEJO", grupoJson(totais.get("DESEJO"), renda, ALVO_DESEJO));
-    gruposJson.put("FUTURO", grupoJson(totais.get("FUTURO"), renda, ALVO_FUTURO));
+    gruposJson.set("NECESSIDADE", grupoJson(totais.get("NECESSIDADE"), renda, ALVO_NECESSIDADE));
+    gruposJson.set("DESEJO", grupoJson(totais.get("DESEJO"), renda, ALVO_DESEJO));
+    gruposJson.set("FUTURO", grupoJson(totais.get("FUTURO"), renda, ALVO_FUTURO));
     return new ResultadoFerramenta(json.toString());
   }
 
