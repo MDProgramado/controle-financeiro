@@ -133,6 +133,12 @@ ai:
     # Similaridade de cosseno mínima (1 - distância) para um trecho entrar no contexto.
     similaridade-minima: ${AI_RAG_SIMILARIDADE_MINIMA:0.60}
 
+  # Retenção LGPD da memória do chat: job diário apaga mensagens mais antigas que o prazo e
+  # sessões que ficaram vazias. 0 ou negativo desliga.
+  memoria:
+    retencao-dias: ${AI_MEMORIA_RETENCAO_DIAS:90}
+    retencao-cron: ${AI_MEMORIA_RETENCAO_CRON:0 30 3 * * *}
+
 # WhatsApp (Meta Cloud API). Segredos somente via env var; ausência de token/secret
 # desliga o envio e faz o webhook responder 503 (nunca aceita requisição sem validação).
 whatsapp:

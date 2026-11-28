@@ -312,6 +312,8 @@ Current code avoids obvious body logging in several places (`WhatsappEnvioServic
 
 Os tokens não são emitidos pela aplicação: ficam só nas env vars do deploy e no scraper/operador. Sem token configurado, a rota fica inacessível.
 
+**Retenção da memória do chat:** o histórico do chat (`ai_memoria_mensagem`) é guardado por `ai.memoria.retencao-dias` (padrão 90, env `AI_MEMORIA_RETENCAO_DIAS`). O job `AiMemoriaRetencaoJob` roda todo dia às 03:30 (America/Sao_Paulo, `ai.memoria.retencao-cron`) e apaga as mensagens mais antigas que o prazo e as sessões (`ai_memoria_sessao`) que ficaram sem mensagens e não são atualizadas desde então. Vale para todas as empresas; `0` desliga. O uso agregado em `ai_uso_diario` não tem conteúdo de mensagem e não entra nessa limpeza.
+
 **Como desligar a IA por empresa:** **pendente.** Não existe hoje um flag por empresa. A IA só pode ser desligada globalmente, removendo `OPENROUTER_API_KEY`. Falta um campo em `empresa` com checagem em `AiController`, `WhatsappWebhookService` e `ImportacaoService`.
 
 ## Sensitive Data & Encryption Statement
