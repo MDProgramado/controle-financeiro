@@ -307,7 +307,7 @@ Current code avoids obvious body logging in several places (`WhatsappEnvioServic
 | `/actuator/health` | Público, sem detalhes |
 | `/actuator/prometheus`, `/actuator/info` | Só `ROLE_METRICS` (header `X-Metrics-Token` = `METRICS_TOKEN`). O ADMIN de uma empresa recebe 403: é cliente do SaaS, não operador. |
 | Demais `/actuator/**` | Negado |
-| `POST /api/ai/rag/ingestir` | Só `ROLE_METRICS` ou `ROLE_PLATFORM_ADMIN` (header `X-Platform-Admin-Token` = `PLATFORM_ADMIN_TOKEN`). Escreve no corpus **global** do RAG, compartilhado por todas as empresas, por isso o ADMIN de empresa recebe 403. |
+| `POST /api/ai/rag/ingestir` | Só `ROLE_PLATFORM_ADMIN` (header `X-Platform-Admin-Token` = `PLATFORM_ADMIN_TOKEN`). Escreve no corpus **global** do RAG, compartilhado por todas as empresas: o ADMIN de empresa recebe 403 (o painel web esconde a ação e mostra "A base de conhecimento é gerenciada pela plataforma.") e o `X-Metrics-Token` não vale nesta rota (o scraper só lê). |
 | `GET /api/ai/rag/status` | ADMIN (só leitura) |
 
 Os tokens não são emitidos pela aplicação: ficam só nas env vars do deploy e no scraper/operador. Sem token configurado, a rota fica inacessível.

@@ -21,8 +21,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <ul>
  *   <li>{@link #metricas}: {@code X-Metrics-Token} = {@code METRICS_TOKEN} concede {@code
- *       ROLE_METRICS} em {@code /actuator/prometheus}, {@code /actuator/info} e {@code POST
- *       /api/ai/rag/ingestir}.
+ *       ROLE_METRICS} só em {@code /actuator/prometheus} e {@code /actuator/info} (o scraper só lê;
+ *       nunca escreve no corpus).
  *   <li>{@link #plataforma}: {@code X-Platform-Admin-Token} = {@code PLATFORM_ADMIN_TOKEN} concede
  *       {@code ROLE_PLATFORM_ADMIN} só em {@code POST /api/ai/rag/ingestir} (escrita no corpus
  *       global do RAG).
@@ -60,7 +60,7 @@ public class TokenEstaticoFilter extends OncePerRequestFilter {
         token,
         "ROLE_METRICS",
         "metrics-scraper",
-        Set.of("GET /actuator/prometheus", "GET /actuator/info", INGESTAO_RAG));
+        Set.of("GET /actuator/prometheus", "GET /actuator/info"));
   }
 
   /** Token do operador da plataforma ({@code PLATFORM_ADMIN_TOKEN}). */

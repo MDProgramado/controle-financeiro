@@ -202,9 +202,10 @@ class AiUsoIntegrationTest {
             post("/api/ai/rag/ingestir", header("X-Platform-Admin-Token", PLATFORM_TOKEN))
                 .getStatusCode())
         .isIn(HttpStatus.ACCEPTED, HttpStatus.CONFLICT);
+    // O token de métricas é do scraper: não reindexa o corpus (fica anônimo nesta rota).
     assertThat(
             post("/api/ai/rag/ingestir", header("X-Metrics-Token", METRICS_TOKEN)).getStatusCode())
-        .isIn(HttpStatus.ACCEPTED, HttpStatus.CONFLICT);
+        .isEqualTo(HttpStatus.UNAUTHORIZED);
 
     // O token da plataforma não abre o actuator.
     assertThat(

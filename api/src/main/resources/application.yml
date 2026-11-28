@@ -57,7 +57,8 @@ metrics:
   token: ${METRICS_TOKEN:}
 
 # Operador da plataforma (header X-Platform-Admin-Token): reindexa o corpus GLOBAL do RAG.
-# Vazio = só o METRICS_TOKEN reindexa. Nunca é concedido ao ADMIN de uma empresa.
+# Único acesso à ingestão (o METRICS_TOKEN não reindexa). Vazio = ninguém reindexa pela API.
+# Nunca é concedido ao ADMIN de uma empresa.
 platform:
   admin:
     token: ${PLATFORM_ADMIN_TOKEN:}

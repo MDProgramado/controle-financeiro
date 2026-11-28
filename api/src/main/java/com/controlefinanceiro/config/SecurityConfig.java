@@ -96,10 +96,10 @@ public class SecurityConfig {
                     .requestMatchers("/api/ai/chat/conhecimento", "/api/ai/chat/conhecimento/**")
                     .hasRole("ADMIN")
                     // Ingestão escreve no corpus GLOBAL (compartilhado por todas as empresas): só
-                    // operador da plataforma (METRICS_TOKEN ou PLATFORM_ADMIN_TOKEN), nunca o
-                    // ADMIN de uma empresa. A leitura do status segue com ADMIN.
+                    // o operador da plataforma (PLATFORM_ADMIN_TOKEN). Nem o ADMIN de uma
+                    // empresa nem o token de métricas. A leitura do status segue com ADMIN.
                     .requestMatchers(HttpMethod.POST, "/api/ai/rag/ingestir")
-                    .hasAnyRole("METRICS", "PLATFORM_ADMIN")
+                    .hasRole("PLATFORM_ADMIN")
                     .requestMatchers("/api/ai/rag/ingestir")
                     .denyAll()
                     .requestMatchers("/api/ai/rag/**")
