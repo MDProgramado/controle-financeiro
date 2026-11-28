@@ -107,6 +107,10 @@ ai:
     # ZDR dos embeddings (RAG), separado do chat/extração: se o modelo de embedding não tiver
     # endpoint ZDR, o RAG loga ERROR e o /api/ai/rag/status mostra "alertaEmbedding".
     embedding-zdr: ${AI_OPENROUTER_EMBEDDING_ZDR:true}
+    # Smoke check: ao subir, 1 chamada mínima (1 token) por modelo da cascata com a política de
+    # dados; WARN para quem não tem provedor. Custa tokens, por isso vem desligado. Nunca impede
+    # a aplicação de subir.
+    verificar-politica-na-inicializacao: ${AI_OPENROUTER_VERIFICAR_POLITICA:false}
     # Cascata de modelos do chat (separados por vírgula). O cliente tenta em ordem,
     # respeitando o orçamento total de tempo do chat. Primário fixo; secundário configurável.
     modelos: ${AI_OPENROUTER_MODELOS:google/gemma-4-31b-it,${AI_OPENROUTER_MODELO_SECUNDARIO:google/gemma-4-26b-a4b-it}}
