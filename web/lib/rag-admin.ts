@@ -20,6 +20,13 @@ export type RagIngestaoResponse = {
   caminho: string;
 };
 
+/**
+ * O corpus do RAG é global (compartilhado por todas as empresas): só o operador da plataforma
+ * reindexa. O ADMIN de empresa vê o status e este aviso.
+ */
+export const AVISO_BASE_DA_PLATAFORMA =
+  "A base de conhecimento é gerenciada pela plataforma.";
+
 export class RagAdminError extends Error {
   status: number;
 
@@ -78,6 +85,9 @@ export async function iniciarIngestaoRag(): Promise<RagIngestaoResponse> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({}),
   });
+  if (resposta.status === 403) {
+    throw new RagAdminError(403, AVISO_BASE_DA_PLATAFORMA);
+  }
   if (!resposta.ok) {
     throw new RagAdminError(
       resposta.status,

@@ -5,12 +5,16 @@ import { RagAdminClient } from "../components/RagAdminClient";
 import { urlApiSegura } from "../lib/bff-helpers";
 import { itensDeNavegacao } from "../lib/navegacao";
 import {
+  AVISO_BASE_DA_PLATAFORMA,
   iniciarIngestaoRag,
   obterStatusRag,
   RagAdminError,
 } from "../lib/rag-admin";
 
-function comFetch(fetchTemporario: typeof fetch, executar: () => Promise<void>) {
+function comFetch(
+  fetchTemporario: typeof fetch,
+  executar: () => Promise<void>,
+) {
   const fetchOriginal = globalThis.fetch;
   globalThis.fetch = fetchTemporario;
   return executar().finally(() => {
@@ -84,22 +88,53 @@ test("menu ADMIN inclui a base RAG", () => {
   );
 });
 
-test("painel ADMIN mostra progresso e ação de reindexação", () => {
+test("painel do ADMIN de empresa mostra o status e o aviso, sem o botão de ingestão", () => {
   const html = renderToStaticMarkup(createElement(RagAdminClient));
-  expect(html).toContain("Reindexação da base");
   expect(html).toContain("Carregando");
   expect(html).toContain("Chunks indexados");
-  expect(html).toContain("Reindexar base");
   expect(html).toContain('role="progressbar"');
+  expect(html).toContain(AVISO_BASE_DA_PLATAFORMA);
+  expect(html).toContain(
+    "A base de conhecimento é gerenciada pela plataforma.",
+  );
+  expect(html).not.toContain("Reindexar base");
+});
+
+test("painel do operador da plataforma mantém a ação de reindexação", () => {
+  const html = renderToStaticMarkup(
+    createElement(RagAdminClient, { podeReindexar: true }),
+  );
+  expect(html).toContain("Reindexar base");
+  expect(html).not.toContain(AVISO_BASE_DA_PLATAFORMA);
+});
+
+test("403 na ingestão vira o aviso da plataforma, não o erro genérico", async () => {
+  await comFetch(
+    async () =>
+      new Response(JSON.stringify({ detail: "Forbidden" }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      }),
+    async () => {
+      await expect(iniciarIngestaoRag()).rejects.toMatchObject({
+        name: "RagAdminError",
+        status: 403,
+        message: AVISO_BASE_DA_PLATAFORMA,
+      } satisfies Partial<RagAdminError>);
+    },
+  );
 });
 
 test("conflito de reindexação vira mensagem específica", async () => {
   await comFetch(
     async () =>
-      new Response(JSON.stringify({ erro: "Já existe uma reindexação em andamento." }), {
-        status: 409,
-        headers: { "content-type": "application/json" },
-      }),
+      new Response(
+        JSON.stringify({ erro: "Já existe uma reindexação em andamento." }),
+        {
+          status: 409,
+          headers: { "content-type": "application/json" },
+        },
+      ),
     async () => {
       await expect(iniciarIngestaoRag()).rejects.toMatchObject({
         name: "RagAdminError",
@@ -121,7 +156,8 @@ test("erro 402 vira mensagem de créditos insuficientes", async () => {
       await expect(obterStatusRag()).rejects.toMatchObject({
         name: "RagAdminError",
         status: 402,
-        message: "Créditos insuficientes na API de IA. Adicione créditos para reindexar a base.",
+        message:
+          "Créditos insuficientes na API de IA. Adicione créditos para reindexar a base.",
       } satisfies Partial<RagAdminError>);
     },
   );
