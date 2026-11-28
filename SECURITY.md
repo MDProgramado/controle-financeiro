@@ -307,12 +307,12 @@ Current code avoids obvious body logging in several places (`WhatsappEnvioServic
 | `/actuator/health` | Público, sem detalhes |
 | `/actuator/prometheus`, `/actuator/info` | Só `ROLE_METRICS` (header `X-Metrics-Token` = `METRICS_TOKEN`). O ADMIN de uma empresa recebe 403: é cliente do SaaS, não operador. |
 | Demais `/actuator/**` | Negado |
-| `POST /api/ai/rag/ingestir` | Só `ROLE_METRICS` ou `ROLE_PLATFORM_ADMIN` (header `X-Platform-Admin-Token` = `PLATFORM_ADMIN_TOKEN`). Escreve no corpus **global** do RAG, compartilhado por todas as empresas, por isso o ADMIN de empresa recebe 403. |
+| `POST /api/ai/rag/ingestir` | Só `ROLE_PLATFORM_ADMIN` (header `X-Platform-Admin-Token` = `PLATFORM_ADMIN_TOKEN`). Escreve no corpus **global** do RAG, compartilhado por todas as empresas: o ADMIN de empresa recebe 403 (o painel web esconde a ação e mostra "A base de conhecimento é gerenciada pela plataforma.") e o `X-Metrics-Token` não vale nesta rota (o scraper só lê). |
 | `GET /api/ai/rag/status` | ADMIN (só leitura) |
 
 Os tokens não são emitidos pela aplicação: ficam só nas env vars do deploy e no scraper/operador. Sem token configurado, a rota fica inacessível.
 
-**Retenção da memória do chat:** o histórico do chat (`ai_memoria_mensagem`) é guardado por `ai.memoria.retencao-dias` (padrão 90, env `AI_MEMORIA_RETENCAO_DIAS`). O job `AiMemoriaRetencaoJob` roda todo dia às 03:30 (America/Sao_Paulo, `ai.memoria.retencao-cron`) e apaga as mensagens mais antigas que o prazo e as sessões (`ai_memoria_sessao`) que ficaram sem mensagens e não são atualizadas desde então. Vale para todas as empresas; `0` desliga. O uso agregado em `ai_uso_diario` não tem conteúdo de mensagem e não entra nessa limpeza.
+**Retenção da memória do chat:** o histórico do chat (`ai_memoria_mensagem`) é guardado por `ai.memoria.retencao-dias` (padrão 90, env `AI_MEMORIA_RETENCAO_DIAS`). O job `AiMemoriaRetencaoJob` roda todo dia às 03:30 (America/Sao_Paulo, `ai.memoria.retencao-cron`) e também logo após a aplicação subir (thread à parte, sem atrasar o readiness; `ai.memoria.retencao-na-inicializacao`), para que um serviço reiniciado com frequência nunca pule a limpeza. Numa única transação (`AiMemoriaRetencaoService`), apaga as mensagens mais antigas que o prazo e as sessões (`ai_memoria_sessao`) que ficaram sem mensagens e não são atualizadas desde então. Vale para todas as empresas; `0` desliga. O uso agregado em `ai_uso_diario` não tem conteúdo de mensagem e não entra nessa limpeza.
 
 **Como desligar a IA por empresa:** **pendente.** Não existe hoje um flag por empresa. A IA só pode ser desligada globalmente, removendo `OPENROUTER_API_KEY`. Falta um campo em `empresa` com checagem em `AiController`, `WhatsappWebhookService` e `ImportacaoService`.
 

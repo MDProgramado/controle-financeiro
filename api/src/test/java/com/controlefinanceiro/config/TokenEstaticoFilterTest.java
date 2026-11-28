@@ -42,15 +42,14 @@ class TokenEstaticoFilterTest {
   }
 
   @Test
-  @DisplayName("token de métricas vale para prometheus, info e ingestão do RAG")
+  @DisplayName("token de métricas vale só para prometheus e info, nunca para a ingestão do RAG")
   void tokenMetricasCaminhos() throws Exception {
     TokenEstaticoFilter filtro = TokenEstaticoFilter.metricas("segredo-m");
 
     for (String[] rota :
         new String[][] {
           {"GET", "/actuator/prometheus"},
-          {"GET", "/actuator/info"},
-          {"POST", "/api/ai/rag/ingestir"}
+          {"GET", "/actuator/info"}
         }) {
       SecurityContextHolder.clearContext();
       MockHttpServletResponse r =
@@ -58,6 +57,11 @@ class TokenEstaticoFilterTest {
       assertThat(r.getStatus()).isEqualTo(200);
       assertThat(papel()).as(rota[1]).isEqualTo("ROLE_METRICS");
     }
+
+    SecurityContextHolder.clearContext();
+    executar(
+        filtro, "POST", "/api/ai/rag/ingestir", TokenEstaticoFilter.HEADER_METRICAS, "segredo-m");
+    assertThat(papel()).as("ingestão").isNull();
   }
 
   @Test

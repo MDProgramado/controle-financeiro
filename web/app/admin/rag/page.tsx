@@ -57,8 +57,8 @@ export default async function RagAdminPage() {
                         Base de conhecimento
                       </h1>
                       <p className="hero__lead max-w-[55ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
-                        Reindexe o corpus financeiro versionado para manter as
-                        respostas da IA alinhadas às regras atuais.
+                        Acompanhe o status da base financeira que orienta as
+                        respostas da IA.
                       </p>
                     </div>
 
@@ -78,7 +78,7 @@ export default async function RagAdminPage() {
                   </div>
                 </section>
 
-                <section data-screen="free" aria-label="Reindexação">
+                <section data-screen="free" aria-label="Status da base">
                   <RagAdminClient />
                   <KitBoot />
                 </section>

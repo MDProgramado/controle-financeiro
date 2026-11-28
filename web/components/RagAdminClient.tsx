@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/Spinner";
 import {
+  AVISO_BASE_DA_PLATAFORMA,
   iniciarIngestaoRag,
   obterStatusRag,
   type RagSituacao,
@@ -49,7 +50,15 @@ function mensagemErro(erro: unknown): string {
     : "Não foi possível consultar o serviço de reindexação.";
 }
 
-export function RagAdminClient() {
+type RagAdminClientProps = {
+  /**
+   * Só o operador da plataforma reindexa o corpus global. O ADMIN de empresa (padrão) vê o
+   * status e o aviso, sem o botão de ingestão.
+   */
+  podeReindexar?: boolean;
+};
+
+export function RagAdminClient({ podeReindexar = false }: RagAdminClientProps) {
   const [status, setStatus] = useState<RagStatus | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [executando, setExecutando] = useState(false);
@@ -108,11 +117,12 @@ export function RagAdminClient() {
       <CardHeader className="gap-4 border-b border-border/60 pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <CardTitle className="text-lg font-semibold tracking-tight">
-            Reindexação da base
+            {podeReindexar ? "Reindexação da base" : "Status da base"}
           </CardTitle>
           <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-            A execução recria os vetores de todos os chunks do corpus
-            versionado e substitui a base usada nas respostas da IA.
+            {podeReindexar
+              ? "A execução recria os vetores de todos os chunks do corpus versionado e substitui a base usada nas respostas da IA."
+              : "Chunks indexados e situação da última atualização da base usada nas respostas da IA."}
           </p>
         </div>
         <Badge variant={variaveisSituacao(situacao)} className="shrink-0">
@@ -173,48 +183,58 @@ export function RagAdminClient() {
           <Progress value={percentual} aria-label="Progresso da reindexação" />
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-border/50 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-[58ch] text-xs leading-relaxed text-muted-foreground">
-            Cada execução consome créditos da API de IA. Confirme apenas quando
-            precisar atualizar a base versionada.
-          </p>
-          <Button
-            type="button"
-            onClick={() => setConfirmarAberto(true)}
-            disabled={ocupado}
-            className="shrink-0"
-          >
-            {executando ? (
-              <Spinner className="h-4 w-4" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            {executando ? "Executando..." : "Reindexar base"}
-          </Button>
-        </div>
+        {podeReindexar ? (
+          <div className="flex flex-col gap-3 border-t border-border/50 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-[58ch] text-xs leading-relaxed text-muted-foreground">
+              Cada execução consome créditos da API de IA. Confirme apenas
+              quando precisar atualizar a base versionada.
+            </p>
+            <Button
+              type="button"
+              onClick={() => setConfirmarAberto(true)}
+              disabled={ocupado}
+              className="shrink-0"
+            >
+              {executando ? (
+                <Spinner className="h-4 w-4" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              {executando ? "Executando..." : "Reindexar base"}
+            </Button>
+          </div>
+        ) : (
+          <Alert className="border-border/60">
+            <Database className="h-4 w-4" />
+            <AlertDescription>{AVISO_BASE_DA_PLATAFORMA}</AlertDescription>
+          </Alert>
+        )}
       </CardContent>
 
-      <AlertDialog open={confirmarAberto} onOpenChange={setConfirmarAberto}>
-        <AlertDialogContent>
-          <AlertDialogTitle>Reindexar base de conhecimento</AlertDialogTitle>
-          <AlertDialogDescription>
-            Isso substitui os vetores atuais pelo corpus versionado. A operação
-            consome créditos da API de IA e pode levar alguns minutos.
-          </AlertDialogDescription>
-          <div className="flex flex-wrap justify-end gap-2">
-            <AlertDialogCancel onClick={() => setConfirmarAberto(false)}>
-              Cancelar
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={executando}
-              onClick={() => void executar()}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Confirmar reindexação
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+      {podeReindexar && (
+        <AlertDialog open={confirmarAberto} onOpenChange={setConfirmarAberto}>
+          <AlertDialogContent>
+            <AlertDialogTitle>Reindexar base de conhecimento</AlertDialogTitle>
+            <AlertDialogDescription>
+              Isso substitui os vetores atuais pelo corpus versionado. A
+              operação consome créditos da API de IA e pode levar alguns
+              minutos.
+            </AlertDialogDescription>
+            <div className="flex flex-wrap justify-end gap-2">
+              <AlertDialogCancel onClick={() => setConfirmarAberto(false)}>
+                Cancelar
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={executando}
+                onClick={() => void executar()}
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                Confirmar reindexação
+              </AlertDialogAction>
+            </div>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </Card>
   );
 }

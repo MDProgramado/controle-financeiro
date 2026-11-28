@@ -48,6 +48,14 @@ services:
         sync: false # valor público do OAuth Client Web; o secret fica só no BFF (Vercel)
       - key: OPENROUTER_API_KEY
         sync: false
+      # Operação da plataforma (não são credenciais de cliente; o ADMIN de empresa nunca as usa).
+      # Gere cada token localmente: openssl rand -base64 48. Vazio = rota inacessível.
+      - key: METRICS_TOKEN
+        sync: false # header X-Metrics-Token do scraper: só /actuator/prometheus e /actuator/info (leitura)
+      - key: PLATFORM_ADMIN_TOKEN
+        sync: false # header X-Platform-Admin-Token: único acesso a POST /api/ai/rag/ingestir (reindexa o corpus global do RAG)
+      - key: AI_OPENROUTER_VERIFICAR_POLITICA
+        sync: false # "true" liga o smoke check da política de dados (ZDR/data_collection) ao subir: 1 chamada mínima por modelo, WARN se não houver provedor. Custa tokens; padrão false. Não é segredo.
       - key: AI_RAG_CORPUS_PATH
         value: /app/rag/corpus_financeiro_RAG_chunks.jsonl # copiado para a imagem pelo Dockerfile
       - key: WHATSAPP_API_URL
