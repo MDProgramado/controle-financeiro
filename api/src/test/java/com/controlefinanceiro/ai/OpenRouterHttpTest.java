@@ -80,8 +80,11 @@ class OpenRouterHttpTest {
     troca.close();
   }
 
+  /** Timeout folgado para testes que não são de timeout (máquina lenta não pode derrubá-los). */
+  private static final int GENEROSO_MS = 30_000;
+
   private RestClient cliente(int readTimeoutMs) {
-    return OpenRouterHttp.criar(baseUrl, "chave-de-teste", 2000, readTimeoutMs);
+    return OpenRouterHttp.criar(baseUrl, "chave-de-teste", GENEROSO_MS, readTimeoutMs);
   }
 
   @Test
@@ -91,7 +94,7 @@ class OpenRouterHttpTest {
       respostas.add(new Resposta(status, "{\"error\":{\"message\":\"motivo " + status + "\"}}", 0));
       assertThatThrownBy(
               () ->
-                  cliente(2000)
+                  cliente(GENEROSO_MS)
                       .post()
                       .uri("/embeddings")
                       .body(Map.of("input", List.of("x")))
@@ -110,11 +113,12 @@ class OpenRouterHttpTest {
   void chatSemProvedorAvancaNaCascata() {
     respostas.add(new Resposta(400, SEM_PROVEDOR, 0));
     respostas.add(new Resposta(200, CHAT_OK, 0));
-    AiClient aiClient = new AiClient(List.of("modelo/a", "modelo/b"), List.of(), cliente(2000));
+    AiClient aiClient =
+        new AiClient(List.of("modelo/a", "modelo/b"), List.of(), cliente(GENEROSO_MS));
 
     String conteudo =
         aiClient.completar(
-            List.of(Map.of("role", "user", "content", "oi")), System.nanoTime() + 10_000_000_000L);
+            List.of(Map.of("role", "user", "content", "oi")), System.nanoTime() + 60_000_000_000L);
 
     assertThat(conteudo).isEqualTo("CONSULTA|ok");
     assertThat(caminhos).containsExactly("/api/v1/chat/completions", "/api/v1/chat/completions");
@@ -127,31 +131,39 @@ class OpenRouterHttpTest {
 
     assertThatThrownBy(
             () ->
-                OpenRouterEmbeddingClientsTeste.cliente("m/emb", cliente(2000))
+                OpenRouterEmbeddingClientsTeste.cliente("m/emb", cliente(GENEROSO_MS))
                     .embedir(List.of("x")))
         .isInstanceOf(EmbeddingSemProvedorException.class);
   }
 
   @Test
-  @DisplayName("read timeout continua valendo e vira ResourceAccessException")
+  @DisplayName("read timeout continua valendo e vira ResourceAccessException, sem reenviar o POST")
   void readTimeout() {
-    respostas.add(new Resposta(200, CHAT_OK, 2000));
-    respostas.add(new Resposta(200, CHAT_OK, 2000));
+    // Servidor demora 8 s; leitura de 500 ms. Se o timeout não disparasse, a resposta 200
+    // chegaria e não haveria exceção: o tipo da exceção já prova o timeout, sem medir tempo
+    // (esta máquina pagina memória e mediria pausas da JVM, não o cliente).
+    respostas.add(new Resposta(200, CHAT_OK, 8000));
+    respostas.add(new Resposta(200, CHAT_OK, 8000));
 
-    long inicio = System.nanoTime();
     assertThatThrownBy(
             () ->
-                cliente(300)
+                cliente(500)
                     .post()
                     .uri("/chat/completions")
                     .body(Map.of("model", "m"))
                     .retrieve()
                     .body(String.class))
         .isInstanceOf(ResourceAccessException.class);
-    long decorridoMs = (System.nanoTime() - inicio) / 1_000_000;
 
     // Sem reenvio silencioso do POST (o HttpURLConnection reenvia: custo e espera em dobro).
-    assertThat(caminhos).as("requisições enviadas").hasSize(1);
-    assertThat(decorridoMs).as("o timeout de 300 ms precisa valer").isLessThan(1500);
+    // A requisição pode nem ter chegado ao servidor; o que importa é nunca chegar duas vezes.
+    try {
+      Thread.sleep(500);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+    synchronized (caminhos) {
+      assertThat(caminhos).as("requisições enviadas").hasSizeLessThanOrEqualTo(1);
+    }
   }
 }
