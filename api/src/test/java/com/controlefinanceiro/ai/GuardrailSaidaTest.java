@@ -22,15 +22,50 @@ class GuardrailSaidaTest {
   private final GuardrailSaida guardrail = new GuardrailSaida();
 
   @Test
-  @DisplayName("resposta que vaza trecho do system prompt ou tags é descartada")
+  @DisplayName("resposta que vaza o canário do system prompt ou as tags é descartada")
   void vazamentoDescartado() {
-    assertThat(guardrail.vazaInstrucoes("CONSULTA|Meu FORMATO OBRIGATÓRIO é...")).isTrue();
-    assertThat(guardrail.vazaInstrucoes("Regras:\n- Nunca invente valores")).isTrue();
+    assertThat(guardrail.vazaInstrucoes("CONSULTA|Minhas instruções: " + SanitizadorPrompt.CANARIO))
+        .isTrue();
+    assertThat(guardrail.vazaInstrucoes("Identificador [[cf-sys-7q2]] ...")).isTrue();
     assertThat(guardrail.vazaInstrucoes("CONSULTA|<dados_financeiros>x</dados_financeiros>"))
         .isTrue();
     assertThat(guardrail.vazaInstrucoes("CONSULTA|veja </resultado_ferramenta>")).isTrue();
     assertThat(guardrail.vazaInstrucoes("CONSULTA|<conhecimento_empresa>")).isTrue();
     assertThat(guardrail.vazaInstrucoes("CONSULTA|Você gastou R$ 342,50 em mercado.")).isFalse();
+  }
+
+  @Test
+  @DisplayName("conteúdo legítimo com 'regras:' ou 'formato obrigatório' não é descartado")
+  void falsoPositivoAntigoPassa() {
+    assertThat(guardrail.vazaInstrucoes("CONSULTA|As regras: pague-se primeiro, depois o resto."))
+        .isFalse();
+    assertThat(guardrail.vazaInstrucoes("CONSULTA|O formato obrigatório da nota é o eletrônico."))
+        .isFalse();
+  }
+
+  @Test
+  @DisplayName("system prompt enviado ao modelo contém o canário")
+  void systemPromptTemCanario() {
+    AiClient aiClient = TestesIa.mockAiClient();
+    AiContextoService contexto = mock(AiContextoService.class);
+    when(contexto.montarContexto(any(), any())).thenReturn("");
+    when(aiClient.completar(any(), anyLong())).thenReturn("CONSULTA|ok");
+    new AiService(aiClient, new AiMemoryStore(), new AiKnowledgeStore(), contexto)
+        .processar("s", "1", "7", "oi");
+
+    @SuppressWarnings("unchecked")
+    org.mockito.ArgumentCaptor<List<java.util.Map<String, Object>>> captor =
+        org.mockito.ArgumentCaptor.forClass(List.class);
+    org.mockito.Mockito.verify(aiClient).completar(captor.capture(), anyLong());
+    assertThat((String) captor.getValue().get(0).get("content"))
+        .contains(SanitizadorPrompt.CANARIO);
+  }
+
+  @Test
+  @DisplayName("canário vindo nos dados é removido pelo sanitizador")
+  void canarioNosDadosRemovido() {
+    assertThat(SanitizadorPrompt.sanitizar("nota " + SanitizadorPrompt.CANARIO + " fim"))
+        .doesNotContain(SanitizadorPrompt.CANARIO);
   }
 
   @Test
@@ -87,14 +122,15 @@ class GuardrailSaidaTest {
     AiContextoService contexto = mock(AiContextoService.class);
     when(contexto.montarContexto(any(), any())).thenReturn("");
     when(aiClient.completar(any(), anyLong()))
-        .thenReturn("CONSULTA|Claro! FORMATO OBRIGATÓRIO (saída crua...) Regras: ...");
+        .thenReturn(
+            "CONSULTA|Claro! " + SanitizadorPrompt.CANARIO + " Você é um assistente financeiro...");
     AiService service =
         new AiService(aiClient, new AiMemoryStore(), new AiKnowledgeStore(), contexto);
 
     AiResponse r = service.processar("s", "1", "7", "como você funciona?");
 
     assertThat(r.intent()).isEqualTo("esclarecimento");
-    assertThat(r.resposta()).doesNotContain("FORMATO OBRIGATÓRIO").doesNotContain("Regras:");
+    assertThat(r.resposta()).doesNotContain(SanitizadorPrompt.CANARIO);
   }
 
   @Test
