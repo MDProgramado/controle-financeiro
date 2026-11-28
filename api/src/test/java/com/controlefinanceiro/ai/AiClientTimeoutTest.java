@@ -7,7 +7,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class AiClientTimeoutTest {
@@ -34,9 +34,14 @@ class AiClientTimeoutTest {
     AiClient client = construtor.newInstance("chave", "modelo", "", "", 3000, 15000, 2000, 55000L);
     Object fabrica = campo(client, "restClient", "clientRequestFactory");
 
-    assertThat(fabrica).isInstanceOf(SimpleClientHttpRequestFactory.class);
-    assertThat(ReflectionTestUtils.getField(fabrica, "connectTimeout")).isEqualTo(3000);
-    assertThat(ReflectionTestUtils.getField(fabrica, "readTimeout")).isEqualTo(15000);
+    // HttpClient do JDK (ver OpenRouterHttp): o HttpURLConnection perdia o corpo dos erros e
+    // reenviava o POST no timeout.
+    assertThat(fabrica).isInstanceOf(JdkClientHttpRequestFactory.class);
+    java.net.http.HttpClient http =
+        (java.net.http.HttpClient) ReflectionTestUtils.getField(fabrica, "httpClient");
+    assertThat(http.connectTimeout()).contains(java.time.Duration.ofMillis(3000));
+    assertThat(ReflectionTestUtils.getField(fabrica, "readTimeout"))
+        .isEqualTo(java.time.Duration.ofMillis(15000));
   }
 
   private static String valor(Annotation[] anotacoes) {
