@@ -297,7 +297,19 @@ Current code avoids obvious body logging in several places (`WhatsappEnvioServic
 - Se nenhum provedor atende à política para um modelo, a cascata avança para o próximo e registra WARN.
 - Logs não registram conteúdo de mensagens nem respostas da IA, só modelo, finish_reason, tokens, latência e resultado.
 
-**Observabilidade e custo:** métricas `ia.tokens`, `ia.custo.usd`, `ia.chamadas` e `ia.latencia` (tags: modelo, operação, tipo e resultado; nunca empresa ou usuário) em `/actuator/prometheus`, que exige ADMIN ou o header `X-Metrics-Token` = `METRICS_TOKEN`. `/actuator/health` é público e não mostra detalhes; os demais endpoints do actuator são negados. O custo por cliente fica em `ai_uso_diario` (`GET /api/admin/ia/uso`, ADMIN, escopo do JWT).
+**Observabilidade e custo:** métricas `ia.tokens`, `ia.custo.usd`, `ia.chamadas` e `ia.latencia` (tags: modelo, operação, tipo e resultado; nunca empresa ou usuário) em `/actuator/prometheus`. O custo por cliente fica em `ai_uso_diario` (`GET /api/admin/ia/uso`, ADMIN, escopo do JWT).
+
+**Acesso de operador da plataforma** (`TokenEstaticoFilter`, comparação em tempo constante; token errado = 401):
+
+| Rota | Quem acessa |
+|---|---|
+| `/actuator/health` | Público, sem detalhes |
+| `/actuator/prometheus`, `/actuator/info` | Só `ROLE_METRICS` (header `X-Metrics-Token` = `METRICS_TOKEN`). O ADMIN de uma empresa recebe 403: é cliente do SaaS, não operador. |
+| Demais `/actuator/**` | Negado |
+| `POST /api/ai/rag/ingestir` | Só `ROLE_METRICS` ou `ROLE_PLATFORM_ADMIN` (header `X-Platform-Admin-Token` = `PLATFORM_ADMIN_TOKEN`). Escreve no corpus **global** do RAG, compartilhado por todas as empresas, por isso o ADMIN de empresa recebe 403. |
+| `GET /api/ai/rag/status` | ADMIN (só leitura) |
+
+Os tokens não são emitidos pela aplicação: ficam só nas env vars do deploy e no scraper/operador. Sem token configurado, a rota fica inacessível.
 
 **Como desligar a IA por empresa:** **pendente.** Não existe hoje um flag por empresa. A IA só pode ser desligada globalmente, removendo `OPENROUTER_API_KEY`. Falta um campo em `empresa` com checagem em `AiController`, `WhatsappWebhookService` e `ImportacaoService`.
 

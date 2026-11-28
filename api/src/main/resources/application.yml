@@ -56,6 +56,12 @@ management:
 metrics:
   token: ${METRICS_TOKEN:}
 
+# Operador da plataforma (header X-Platform-Admin-Token): reindexa o corpus GLOBAL do RAG.
+# Vazio = só o METRICS_TOKEN reindexa. Nunca é concedido ao ADMIN de uma empresa.
+platform:
+  admin:
+    token: ${PLATFORM_ADMIN_TOKEN:}
+
 # Configuração da importação de PDFs (fase 5 — custo zero, sem OCR).
 importacao:
   max-paginas: ${IMPORTACAO_MAX_PAGINAS:200}
