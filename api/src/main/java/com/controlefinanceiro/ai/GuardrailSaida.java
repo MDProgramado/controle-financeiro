@@ -21,11 +21,14 @@ public class GuardrailSaida {
   private static final BigDecimal VALOR_MAXIMO = new BigDecimal("1000000.00");
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
 
-  /** Trechos que só existem no system prompt ou nos delimitadores de dados. */
+  /**
+   * Marcadores de vazamento: o canário (só existe no system prompt) e as tags de dados. Frases
+   * comuns do prompt ("regras:", "formato obrigatório") NÃO entram: geravam falso positivo em
+   * respostas legítimas ("As regras: pague-se primeiro...").
+   */
   private static final List<String> MARCADORES_VAZAMENTO =
       List.of(
-          "formato obrigatório",
-          "regras:",
+          SanitizadorPrompt.CANARIO.toLowerCase(Locale.ROOT),
           "<" + SanitizadorPrompt.TAG_DADOS,
           "</" + SanitizadorPrompt.TAG_DADOS,
           "<" + SanitizadorPrompt.TAG_CONHECIMENTO,
@@ -36,7 +39,7 @@ public class GuardrailSaida {
   /** Citação no formato pedido pelo prompt: {@code [título — órgão, vigência, ... (source_id)]}. */
   private static final Pattern CITACAO = Pattern.compile("\\s*\\[[^\\[\\]]*—[^\\[\\]]*]");
 
-  /** {@code true} quando a resposta contém trechos do system prompt ou das tags de dados. */
+  /** {@code true} quando a resposta contém o canário do system prompt ou as tags de dados. */
   public boolean vazaInstrucoes(String texto) {
     if (texto == null) {
       return false;

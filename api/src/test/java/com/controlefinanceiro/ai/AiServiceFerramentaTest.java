@@ -110,4 +110,23 @@ class AiServiceFerramentaTest {
     assertThat(resposta.resposta()).doesNotContain("Exception").contains("reformular");
     assertThat(resposta.opcoes()).contains("Falar com atendente");
   }
+
+  @Test
+  @DisplayName("uso do embedding da ferramenta entra nos usos registrados da mensagem")
+  @SuppressWarnings("unchecked")
+  void usoDoEmbeddingDaFerramentaERegistrado() {
+    AiUsoService usoService = mock(AiUsoService.class);
+    aiService.setUsoService(usoService);
+    UsoIa uso = new UsoIa("embedding", "m/emb", 8, 0, new java.math.BigDecimal("0.0000016"), 1);
+    when(aiClient.completar(any(), anyLong()))
+        .thenReturn("FERRAMENTA|consultar_base_conhecimento|{\"query\":\"juros\"}", "CONSULTA|ok");
+    when(registry.executar(any(FerramentaChamada.class), eq(1L), eq(7L)))
+        .thenReturn(new ResultadoFerramenta("{\"trechos\":[]}", List.of(), List.of(uso)));
+
+    aiService.processar("sessao-uso", "1", "7", "juros do cartão?");
+
+    ArgumentCaptor<List<UsoIa>> usos = ArgumentCaptor.forClass(List.class);
+    verify(usoService).registrar(eq(1L), eq(7L), usos.capture());
+    assertThat(usos.getValue()).contains(uso);
+  }
 }

@@ -17,6 +17,12 @@ public final class SanitizadorPrompt {
   public static final String TAG_CONHECIMENTO = "conhecimento_empresa";
   public static final String TAG_FERRAMENTA = "resultado_ferramenta";
 
+  /**
+   * Token-canário que só existe no system prompt: se aparecer na resposta, o modelo vazou as
+   * instruções (GuardrailSaida). Também é removido dos dados para não ser injetado de fora.
+   */
+  public static final String CANARIO = "[[CF-SYS-7Q2]]";
+
   private static final Pattern TAGS =
       Pattern.compile(
           "<\\s*/?\\s*(" + TAG_DADOS + "|" + TAG_CONHECIMENTO + "|" + TAG_FERRAMENTA + ")\\s*>",
@@ -26,6 +32,9 @@ public final class SanitizadorPrompt {
       Pattern.compile(
           "(LANCAMENTO|CONSULTA|ESCLARECIMENTO|FERRAMENTA)\\s*\\|", Pattern.CASE_INSENSITIVE);
 
+  private static final Pattern CANARIO_PADRAO =
+      Pattern.compile(Pattern.quote(CANARIO), Pattern.CASE_INSENSITIVE);
+
   private SanitizadorPrompt() {}
 
   /** Remove tags de delimitação e neutraliza prefixos do protocolo. Nulo vira vazio. */
@@ -33,7 +42,7 @@ public final class SanitizadorPrompt {
     if (texto == null) {
       return "";
     }
-    String limpo = texto;
+    String limpo = CANARIO_PADRAO.matcher(texto).replaceAll("");
     // Repete até estabilizar: "<dados_<dados_financeiros>financeiros>" não pode sobrar.
     String anterior;
     do {

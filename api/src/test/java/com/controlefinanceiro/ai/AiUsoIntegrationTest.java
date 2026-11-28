@@ -42,7 +42,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "metrics.token=fixture-metrics-token-somente-testes-it")
+    properties = {
+      "metrics.token=fixture-metrics-token-somente-testes-it",
+      "platform.admin.token=fixture-platform-token-somente-testes-it"
+    })
 @ActiveProfiles("it")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AiUsoIntegrationTest {
@@ -53,6 +56,7 @@ class AiUsoIntegrationTest {
   private static final String SENHA = "fixture-somente-testes-it";
   private static final String SUFIXO = UUID.randomUUID().toString().substring(0, 8);
   private static final String METRICS_TOKEN = "fixture-metrics-token-somente-testes-it";
+  private static final String PLATFORM_TOKEN = "fixture-platform-token-somente-testes-it";
   private static final LocalDate HOJE = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
 
   @Autowired private TestRestTemplate rest;
@@ -150,7 +154,7 @@ class AiUsoIntegrationTest {
   }
 
   @Test
-  @DisplayName("actuator: health público; prometheus exige ADMIN ou X-Metrics-Token")
+  @DisplayName("actuator: health público; prometheus e info exigem só o X-Metrics-Token")
   void actuatorProtegido() {
     assertThat(rest.getForEntity("/actuator/health", String.class).getStatusCode())
         .isEqualTo(HttpStatus.OK);
@@ -164,8 +168,11 @@ class AiUsoIntegrationTest {
     assertThat(comToken("/actuator/prometheus", "token-errado").getStatusCode())
         .isEqualTo(HttpStatus.UNAUTHORIZED);
 
-    ResponseEntity<String> admin = get("/actuator/prometheus", tokenAdminA);
-    assertThat(admin.getStatusCode()).isEqualTo(HttpStatus.OK);
+    // ADMIN de empresa (cliente do SaaS) não vê métricas da plataforma.
+    assertThat(get("/actuator/prometheus", tokenAdminA).getStatusCode())
+        .isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(get("/actuator/info", tokenAdminA).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(comToken("/actuator/info", METRICS_TOKEN).getStatusCode()).isEqualTo(HttpStatus.OK);
     ResponseEntity<String> token = comToken("/actuator/prometheus", METRICS_TOKEN);
     assertThat(token.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(token.getBody())
@@ -177,6 +184,57 @@ class AiUsoIntegrationTest {
     assertThat(get("/actuator/env", tokenAdminA).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(rest.getForEntity("/actuator/env", String.class).getStatusCode())
         .isNotEqualTo(HttpStatus.OK);
+  }
+
+  @Test
+  @DisplayName("ingestão do corpus global exige token da plataforma; status segue com ADMIN")
+  void ingestaoRagExigeTokenDaPlataforma() {
+    assertThat(post("/api/ai/rag/ingestir", bearer(tokenAdminA)).getStatusCode())
+        .isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(post("/api/ai/rag/ingestir", new HttpHeaders()).getStatusCode())
+        .isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(
+            post("/api/ai/rag/ingestir", header("X-Platform-Admin-Token", "token-errado"))
+                .getStatusCode())
+        .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+    assertThat(
+            post("/api/ai/rag/ingestir", header("X-Platform-Admin-Token", PLATFORM_TOKEN))
+                .getStatusCode())
+        .isIn(HttpStatus.ACCEPTED, HttpStatus.CONFLICT);
+    assertThat(
+            post("/api/ai/rag/ingestir", header("X-Metrics-Token", METRICS_TOKEN)).getStatusCode())
+        .isIn(HttpStatus.ACCEPTED, HttpStatus.CONFLICT);
+
+    // O token da plataforma não abre o actuator.
+    assertThat(
+            rest.exchange(
+                    "/actuator/prometheus",
+                    HttpMethod.GET,
+                    new HttpEntity<>(header("X-Platform-Admin-Token", PLATFORM_TOKEN)),
+                    String.class)
+                .getStatusCode())
+        .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+    assertThat(get("/api/ai/rag/status", tokenAdminA).getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(get("/api/ai/rag/status", tokenUserA).getStatusCode())
+        .isEqualTo(HttpStatus.FORBIDDEN);
+  }
+
+  private ResponseEntity<String> post(String path, HttpHeaders headers) {
+    return rest.exchange(path, HttpMethod.POST, new HttpEntity<>(headers), String.class);
+  }
+
+  private static HttpHeaders bearer(String token) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    return headers;
+  }
+
+  private static HttpHeaders header(String nome, String valor) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.set(nome, valor);
+    return headers;
   }
 
   private ResponseEntity<String> comToken(String path, String token) {

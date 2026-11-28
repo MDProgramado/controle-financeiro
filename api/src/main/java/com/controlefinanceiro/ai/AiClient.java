@@ -182,6 +182,51 @@ public class AiClient {
     return Map.of("data_collection", dataCollection, "zdr", zdr);
   }
 
+  /** Resultado do smoke check da política de dados de um modelo. */
+  public enum ResultadoVerificacao {
+    COMPATIVEL,
+    SEM_PROVEDOR,
+    INDETERMINADO
+  }
+
+  /** Modelos do chat (cascata + reserva), sem repetição, na ordem de uso. */
+  public List<String> modelosDaCascata() {
+    java.util.LinkedHashSet<String> todos = new java.util.LinkedHashSet<>(modelos);
+    todos.addAll(modelosReserva);
+    return List.copyOf(todos);
+  }
+
+  /**
+   * Chamada mínima (1 token de saída) ao modelo com a política de dados, só para saber se algum
+   * provedor a atende. Nunca lança: erro que não é "sem provedor" vira {@code INDETERMINADO}.
+   */
+  public ResultadoVerificacao verificarPolitica(String modeloAlvo) {
+    if (!configurado || restClient == null) {
+      return ResultadoVerificacao.INDETERMINADO;
+    }
+    Map<String, Object> corpo = new java.util.LinkedHashMap<>();
+    corpo.put("model", modeloAlvo);
+    corpo.put("messages", List.of(Map.of("role", "user", "content", "ok")));
+    corpo.put("max_tokens", 1);
+    corpo.put("provider", politicaProvedor());
+    try {
+      restClient
+          .post()
+          .uri("/chat/completions")
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(corpo)
+          .retrieve()
+          .body(String.class);
+      return ResultadoVerificacao.COMPATIVEL;
+    } catch (RestClientResponseException e) {
+      return semProvedorCompativel(e.getStatusCode().value(), e)
+          ? ResultadoVerificacao.SEM_PROVEDOR
+          : ResultadoVerificacao.INDETERMINADO;
+    } catch (RuntimeException e) {
+      return ResultadoVerificacao.INDETERMINADO;
+    }
+  }
+
   /**
    * Envia mensagens para a OpenRouter com cascata por modelo e orçamento total de tempo.
    *
@@ -311,15 +356,24 @@ public class AiClient {
    * para o modelo (HTTP 404 ou 400 citando provedor/endpoint/política). Trocar de modelo resolve.
    */
   private boolean semProvedorCompativel(int status, RestClientResponseException e) {
-    if (status != 404 && status != 400) return false;
     try {
-      String body = e.getResponseBodyAsString();
-      if (body == null) return false;
-      String b = body.toLowerCase(java.util.Locale.ROOT);
-      return b.contains("provider") || b.contains("endpoints found") || b.contains("data policy");
+      return semProvedorCompativel(status, e.getResponseBodyAsString());
     } catch (RuntimeException ex) {
       return false;
     }
+  }
+
+  /**
+   * Heurística (a OpenRouter não documenta status/mensagem): 404/400 cujo corpo cita provider,
+   * "endpoints found" ou "data policy" = nenhum provedor atende à política de dados exigida.
+   * Compartilhada com o cliente de embeddings.
+   */
+  public static boolean semProvedorCompativel(int status, String body) {
+    if ((status != 404 && status != 400) || body == null) {
+      return false;
+    }
+    String b = body.toLowerCase(java.util.Locale.ROOT);
+    return b.contains("provider") || b.contains("endpoints found") || b.contains("data policy");
   }
 
   private boolean recuperavel(int status) {

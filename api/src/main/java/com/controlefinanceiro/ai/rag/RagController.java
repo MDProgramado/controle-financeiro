@@ -61,6 +61,8 @@ public class RagController {
     corpo.put("iniciadoEm", atual.iniciadoEm() == null ? null : atual.iniciadoEm().toString());
     corpo.put(
         "finalizadoEm", atual.finalizadoEm() == null ? null : atual.finalizadoEm().toString());
+    // Ex.: "modelo de embedding sem provedor compatível com a política de dados".
+    corpo.put("alertaEmbedding", estado.alertaEmbedding());
     return ResponseEntity.ok(corpo);
   }
 

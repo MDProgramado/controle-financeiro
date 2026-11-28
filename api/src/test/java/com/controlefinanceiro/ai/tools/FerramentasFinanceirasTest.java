@@ -108,16 +108,21 @@ class FerramentasFinanceirasTest {
   @Test
   @DisplayName("consulta à base de conhecimento preserva citações")
   void consultaBasePreservaCitacoes() {
-    when(ragSearchService.buscar("teto de juros", 3))
+    com.controlefinanceiro.ai.UsoIa uso =
+        new com.controlefinanceiro.ai.UsoIa(
+            "embedding", "m/emb", 8, 0, new java.math.BigDecimal("0.0000016"), 1);
+    when(ragSearchService.buscarComUso("teto de juros", 3))
         .thenReturn(
-            List.of(
-                new com.controlefinanceiro.ai.rag.RagTrecho(
-                    "02-bcb-res4549::art-2c",
-                    "Resolução CMN 4.549",
-                    "Banco Central do Brasil",
-                    "2023-12-21",
-                    "art. 2-C",
-                    "Trecho")));
+            new com.controlefinanceiro.ai.rag.RagSearchService.ResultadoBusca(
+                List.of(
+                    new com.controlefinanceiro.ai.rag.RagTrecho(
+                        "02-bcb-res4549::art-2c",
+                        "Resolução CMN 4.549",
+                        "Banco Central do Brasil",
+                        "2023-12-21",
+                        "art. 2-C",
+                        "Trecho")),
+                List.of(uso)));
 
     ResultadoFerramenta resultado =
         ferramentas.consultarBaseConhecimento(
@@ -126,15 +131,19 @@ class FerramentasFinanceirasTest {
     assertThat(resultado.citacoes()).hasSize(1);
     assertThat(resultado.citacoes().get(0).sourceId()).isEqualTo("02-bcb-res4549");
     assertThat(resultado.conteudo()).contains("art. 2-C");
+    // Item 4: o uso do embedding da busca segue para a lista de usos da mensagem.
+    assertThat(resultado.usos()).containsExactly(uso);
   }
 
   @Test
   @DisplayName("base de conhecimento sem trechos relevantes devolve aviso e nenhuma citação")
   void baseSemTrechosDevolveAviso() throws Exception {
     org.mockito.Mockito.when(
-            ragSearchService.buscar(
+            ragSearchService.buscarComUso(
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt()))
-        .thenReturn(java.util.List.of());
+        .thenReturn(
+            new com.controlefinanceiro.ai.rag.RagSearchService.ResultadoBusca(
+                java.util.List.of(), java.util.List.of()));
 
     ResultadoFerramenta resultado =
         ferramentas.consultarBaseConhecimento(

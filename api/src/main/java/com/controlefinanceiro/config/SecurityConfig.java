@@ -39,7 +39,9 @@ public class SecurityConfig {
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       UsuarioRepository usuarioRepository,
-      @org.springframework.beans.factory.annotation.Value("${metrics.token:}") String metricsToken)
+      @org.springframework.beans.factory.annotation.Value("${metrics.token:}") String metricsToken,
+      @org.springframework.beans.factory.annotation.Value("${platform.admin.token:}")
+          String platformAdminToken)
       throws Exception {
     http
         // API stateless com Bearer — CSRF não se aplica (o cookie httpOnly fica no BFF do web)
@@ -65,14 +67,13 @@ public class SecurityConfig {
                         "/api/auth/google",
                         "/api/health")
                     .permitAll()
-                    // Actuator: health público (sem detalhes); prometheus só ADMIN ou o token do
-                    // scraper (METRICS_TOKEN); qualquer outro endpoint do actuator é negado.
+                    // Actuator: health público (sem detalhes); prometheus e info só com o token do
+                    // scraper (METRICS_TOKEN). O ADMIN de uma empresa é cliente do SaaS e não vê
+                    // métricas da plataforma. Qualquer outro endpoint do actuator é negado.
                     .requestMatchers("/actuator/health", "/actuator/health/**")
                     .permitAll()
-                    .requestMatchers("/actuator/prometheus")
-                    .hasAnyRole("ADMIN", "METRICS")
-                    .requestMatchers("/actuator/info")
-                    .hasRole("ADMIN")
+                    .requestMatchers("/actuator/prometheus", "/actuator/info")
+                    .hasRole("METRICS")
                     .requestMatchers("/actuator/**")
                     .denyAll()
                     // Uso/custo da IA da empresa: somente ADMIN (escopo pelo JWT)
@@ -94,6 +95,13 @@ public class SecurityConfig {
                     // Conhecimento da IA é administrativo e escopado pela empresa do JWT (F-002)
                     .requestMatchers("/api/ai/chat/conhecimento", "/api/ai/chat/conhecimento/**")
                     .hasRole("ADMIN")
+                    // Ingestão escreve no corpus GLOBAL (compartilhado por todas as empresas): só
+                    // operador da plataforma (METRICS_TOKEN ou PLATFORM_ADMIN_TOKEN), nunca o
+                    // ADMIN de uma empresa. A leitura do status segue com ADMIN.
+                    .requestMatchers(HttpMethod.POST, "/api/ai/rag/ingestir")
+                    .hasAnyRole("METRICS", "PLATFORM_ADMIN")
+                    .requestMatchers("/api/ai/rag/ingestir")
+                    .denyAll()
                     .requestMatchers("/api/ai/rag/**")
                     .hasRole("ADMIN")
                     .requestMatchers("/api/helpdesk/**")
@@ -106,7 +114,10 @@ public class SecurityConfig {
             oauth2 ->
                 oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
         .addFilterBefore(
-            new MetricsTokenFilter(metricsToken), BearerTokenAuthenticationFilter.class)
+            TokenEstaticoFilter.metricas(metricsToken), BearerTokenAuthenticationFilter.class)
+        .addFilterBefore(
+            TokenEstaticoFilter.plataforma(platformAdminToken),
+            BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new UsuarioSessaoFilter(usuarioRepository), BearerTokenAuthenticationFilter.class);
     return http.build();

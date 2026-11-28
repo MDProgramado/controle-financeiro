@@ -43,7 +43,9 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
       @Value("${ai.openrouter.connect-timeout-ms:3000}") int connectTimeoutMs,
       @Value("${ai.openrouter.read-timeout-ms:30000}") int readTimeoutMs,
       @Value("${ai.openrouter.data-collection:deny}") String dataCollection,
-      @Value("${ai.openrouter.zdr:true}") boolean zdr) {
+      // Chave própria: nem todo modelo de embedding tem endpoint ZDR; desligar aqui não afeta o
+      // chat nem a extração.
+      @Value("${ai.openrouter.embedding-zdr:true}") boolean zdr) {
     this.modelo = modelo;
     this.dataCollection = dataCollection;
     this.zdr = zdr;
@@ -76,12 +78,17 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
 
   @Override
   public List<float[]> embedir(List<String> textos) {
+    return embedirComUso(textos).vetores();
+  }
+
+  @Override
+  public ResultadoEmbedding embedirComUso(List<String> textos) {
     if (!configurado) {
       throw new IllegalStateException(
           "ai.openrouter.api-key não configurada. Defina a env var OPENROUTER_API_KEY.");
     }
     if (textos == null || textos.isEmpty()) {
-      return List.of();
+      return new ResultadoEmbedding(List.of(), List.of());
     }
     Map<String, Object> corpo = new LinkedHashMap<>();
     corpo.put("model", modelo);
@@ -102,14 +109,21 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
     } catch (org.springframework.web.client.ResourceAccessException e) {
       metricas(UsoIa.falha(OP_EMBEDDING, modelo), "timeout", inicio);
       throw e;
+    } catch (org.springframework.web.client.RestClientResponseException e) {
+      metricas(UsoIa.falha(OP_EMBEDDING, modelo), "erro", inicio);
+      if (AiClient.semProvedorCompativel(e.getStatusCode().value(), corpoDoErro(e))) {
+        throw new EmbeddingSemProvedorException(modelo);
+      }
+      throw e;
     } catch (RuntimeException e) {
       metricas(UsoIa.falha(OP_EMBEDDING, modelo), "erro", inicio);
       throw e;
     }
     try {
       List<float[]> vetores = extrairVetores(json, textos.size());
-      metricas(uso(json), "ok", inicio);
-      return vetores;
+      UsoIa uso = uso(json);
+      metricas(uso, "ok", inicio);
+      return new ResultadoEmbedding(vetores, List.of(uso));
     } catch (RuntimeException e) {
       metricas(uso(json), "erro", inicio);
       throw e;
@@ -117,6 +131,14 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
   }
 
   static final String OP_EMBEDDING = "embedding";
+
+  private static String corpoDoErro(org.springframework.web.client.RestClientResponseException e) {
+    try {
+      return e.getResponseBodyAsString();
+    } catch (RuntimeException ex) {
+      return null;
+    }
+  }
 
   private UsoIa uso(String json) {
     try {

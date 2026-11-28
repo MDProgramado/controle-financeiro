@@ -295,9 +295,24 @@ Current code avoids obvious body logging in several places (`WhatsappEnvioServic
 - Toda requisição à OpenRouter envia `"provider": {"data_collection": "deny", "zdr": true}`: só provedores que não coletam nem treinam com os dados, e só endpoints Zero Data Retention (sem retenção).
 - Os padrões de modelo são pagos; modelos `:free` só via env var, apenas em desenvolvimento e nunca com dados reais.
 - Se nenhum provedor atende à política para um modelo, a cascata avança para o próximo e registra WARN.
+- Embeddings (RAG) têm ZDR próprio em `ai.openrouter.embedding-zdr` (padrão `true`). Se o `/embeddings` responder que não há provedor compatível, a ingestão e a busca logam ERROR, `GET /api/ai/rag/status` mostra `alertaEmbedding` ("modelo de embedding sem provedor compatível com a política de dados") e a busca segue só lexical. O uso do embedding da busca entra no `ai_uso_diario` da mensagem (operação `embedding`).
 - Logs não registram conteúdo de mensagens nem respostas da IA, só modelo, finish_reason, tokens, latência e resultado.
 
-**Observabilidade e custo:** métricas `ia.tokens`, `ia.custo.usd`, `ia.chamadas` e `ia.latencia` (tags: modelo, operação, tipo e resultado; nunca empresa ou usuário) em `/actuator/prometheus`, que exige ADMIN ou o header `X-Metrics-Token` = `METRICS_TOKEN`. `/actuator/health` é público e não mostra detalhes; os demais endpoints do actuator são negados. O custo por cliente fica em `ai_uso_diario` (`GET /api/admin/ia/uso`, ADMIN, escopo do JWT).
+**Observabilidade e custo:** métricas `ia.tokens`, `ia.custo.usd`, `ia.chamadas` e `ia.latencia` (tags: modelo, operação, tipo e resultado; nunca empresa ou usuário) em `/actuator/prometheus`. O custo por cliente fica em `ai_uso_diario` (`GET /api/admin/ia/uso`, ADMIN, escopo do JWT).
+
+**Acesso de operador da plataforma** (`TokenEstaticoFilter`, comparação em tempo constante; token errado = 401):
+
+| Rota | Quem acessa |
+|---|---|
+| `/actuator/health` | Público, sem detalhes |
+| `/actuator/prometheus`, `/actuator/info` | Só `ROLE_METRICS` (header `X-Metrics-Token` = `METRICS_TOKEN`). O ADMIN de uma empresa recebe 403: é cliente do SaaS, não operador. |
+| Demais `/actuator/**` | Negado |
+| `POST /api/ai/rag/ingestir` | Só `ROLE_METRICS` ou `ROLE_PLATFORM_ADMIN` (header `X-Platform-Admin-Token` = `PLATFORM_ADMIN_TOKEN`). Escreve no corpus **global** do RAG, compartilhado por todas as empresas, por isso o ADMIN de empresa recebe 403. |
+| `GET /api/ai/rag/status` | ADMIN (só leitura) |
+
+Os tokens não são emitidos pela aplicação: ficam só nas env vars do deploy e no scraper/operador. Sem token configurado, a rota fica inacessível.
+
+**Retenção da memória do chat:** o histórico do chat (`ai_memoria_mensagem`) é guardado por `ai.memoria.retencao-dias` (padrão 90, env `AI_MEMORIA_RETENCAO_DIAS`). O job `AiMemoriaRetencaoJob` roda todo dia às 03:30 (America/Sao_Paulo, `ai.memoria.retencao-cron`) e apaga as mensagens mais antigas que o prazo e as sessões (`ai_memoria_sessao`) que ficaram sem mensagens e não são atualizadas desde então. Vale para todas as empresas; `0` desliga. O uso agregado em `ai_uso_diario` não tem conteúdo de mensagem e não entra nessa limpeza.
 
 **Como desligar a IA por empresa:** **pendente.** Não existe hoje um flag por empresa. A IA só pode ser desligada globalmente, removendo `OPENROUTER_API_KEY`. Falta um campo em `empresa` com checagem em `AiController`, `WhatsappWebhookService` e `ImportacaoService`.
 
