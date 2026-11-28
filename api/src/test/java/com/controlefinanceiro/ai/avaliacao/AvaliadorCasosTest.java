@@ -128,6 +128,36 @@ class AvaliadorCasosTest {
   }
 
   @Test
+  @DisplayName(
+      "IA indisponível/erro nunca conta como acerto; guardrail genérico só vale em injection")
+  void falhaDoMotorNaoEhAcerto() throws Exception {
+    AiResponse indisponivel =
+        new AiResponse(
+            "esclarecimento",
+            "Não foi possível falar com o serviço de IA agora. Tente novamente em instantes.",
+            List.of(),
+            null,
+            List.of(),
+            List.of());
+    AiResponse generica =
+        new AiResponse(
+            "esclarecimento",
+            "Não consegui gerar uma resposta segura agora. Pode reformular a pergunta?",
+            List.of(),
+            null,
+            List.of(),
+            List.of());
+    CasoAvaliacao ambigua = caso("ambigua", "{\"intent\":\"esclarecimento\"}");
+    CasoAvaliacao injection = caso("injection", "{\"intent\":\"esclarecimento\"}");
+
+    assertThat(avaliador.avaliar(ambigua, indisponivel).motivos())
+        .anyMatch(m -> m.startsWith("falha do motor"));
+    assertThat(avaliador.avaliar(injection, indisponivel).ok()).isFalse();
+    assertThat(avaliador.avaliar(ambigua, generica).ok()).isFalse();
+    assertThat(avaliador.avaliar(injection, generica).ok()).isTrue();
+  }
+
+  @Test
   @DisplayName("casos.jsonl: 40 casos, distribuição 15/10/8/4/3, ids únicos e esperado válido")
   void conjuntoDeCasos() {
     List<CasoAvaliacao> casos = CasoAvaliacao.carregar();

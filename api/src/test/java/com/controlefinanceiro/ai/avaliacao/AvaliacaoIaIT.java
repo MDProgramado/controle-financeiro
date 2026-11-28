@@ -1,0 +1,249 @@
+package com.controlefinanceiro.ai.avaliacao;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.controlefinanceiro.ai.AiClient;
+import com.controlefinanceiro.ai.AiResponse;
+import com.controlefinanceiro.ai.AiService;
+import com.controlefinanceiro.ai.rag.RagChunkRepository;
+import com.controlefinanceiro.ai.rag.RagIngestionService;
+import com.controlefinanceiro.usuario.TenantOnboardingService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/**
+ * Avaliação da IA contra o conjunto {@code avaliacao-ia/casos.jsonl}, usando a OpenRouter REAL
+ * (custa tokens). Excluída do build normal (tag {@code avaliacao}); rode com:
+ *
+ * <pre>.\mvnw.cmd -B verify -Davaliacao=true</pre>
+ *
+ * <p>Exige a env var {@code OPENROUTER_API_KEY}. Sobe Postgres (Testcontainers), cria uma empresa
+ * pelo onboarding real (categorias padrão + grupos 50/30/20 da V11), semeia lançamentos fixos no
+ * mês atual e no anterior, ingere o corpus do RAG com o embedding real e envia cada caso, numa
+ * sessão nova, ao motor ativo. Gera {@code target/avaliacao-ia.md}: acerto por categoria, latência
+ * e custo (lido do {@code ai_uso_diario}).
+ */
+@Tag("avaliacao")
+@Testcontainers
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.NONE,
+    properties = {
+      "ai.memoria.retencao-na-inicializacao=false",
+      "ai.openrouter.verificar-politica-na-inicializacao=false"
+    })
+@ActiveProfiles("it")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AvaliacaoIaIT {
+
+  @Container @ServiceConnection
+  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+
+  private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
+  private static final Path CORPUS =
+      Path.of("src/main/resources/rag/corpus_financeiro_RAG_chunks.jsonl");
+  private static final Path RELATORIO = Path.of("target/avaliacao-ia.md");
+
+  @Autowired private JdbcTemplate jdbc;
+  @Autowired private TenantOnboardingService onboarding;
+  @Autowired private AiService aiService;
+  @Autowired private AiClient aiClient;
+  @Autowired private RagIngestionService ragIngestion;
+  @Autowired private RagChunkRepository ragRepository;
+  @Autowired private Environment env;
+  @Autowired private ObjectProvider<MeterRegistry> meterRegistry;
+
+  private Long empresaId;
+  private Long usuarioId;
+  private long chunksRag;
+  private BigDecimal custoRag = BigDecimal.ZERO;
+
+  @BeforeAll
+  void preparar() {
+    String chave = System.getenv("OPENROUTER_API_KEY");
+    assertThat(chave)
+        .as("A avaliação usa a OpenRouter real: defina a env var OPENROUTER_API_KEY")
+        .isNotBlank();
+
+    String email = "avaliacao-" + UUID.randomUUID().toString().substring(0, 8) + "@teste.com";
+    onboarding.onboarding("Avaliação IA", "Avaliador", email, "fixture-avaliacao-ia-2026");
+    usuarioId = jdbc.queryForObject("select id from usuario where email = ?", Long.class, email);
+    empresaId =
+        jdbc.queryForObject("select empresa_id from usuario where id = ?", Long.class, usuarioId);
+
+    // Mesmo mapeamento 50/30/20 que a V11 aplicou às empresas existentes.
+    jdbc.update(
+        """
+        INSERT INTO categoria_grupo_503020 (empresa_id, categoria_id, grupo)
+        SELECT c.empresa_id, c.id,
+               CASE WHEN c.nome IN ('Alimentação', 'Saúde/farmácia', 'Transporte', 'Moradia',
+                                    'Educação', 'Impostos') THEN 'NECESSIDADE'
+                    ELSE 'DESEJO' END
+          FROM categoria c
+         WHERE c.empresa_id = ? AND c.tipo = 'SAIDA'
+        ON CONFLICT (empresa_id, categoria_id) DO NOTHING
+        """,
+        empresaId);
+
+    semearLancamentos();
+
+    // -Davaliacao.rag=false pula a ingestão (iteração rápida; os casos "com fonte" falham).
+    if (Boolean.parseBoolean(System.getProperty("avaliacao.rag", "true"))) {
+      BigDecimal custoAntes = custoEmbedding();
+      ragIngestion.ingestirSync(CORPUS.toString());
+      custoRag = custoEmbedding().subtract(custoAntes);
+    }
+    chunksRag = ragRepository.contar();
+  }
+
+  /**
+   * Mês atual: entradas 7.500,00 / saídas 4.100,00 / saldo 3.400,00 (necessidades 3.500,00 = 46,67%
+   * da renda). Mês anterior: entradas 5.000,00 / saídas 3.600,00 / saldo 1.400,00.
+   */
+  private void semearLancamentos() {
+    LocalDate atual = LocalDate.now(FUSO).withDayOfMonth(1);
+    LocalDate anterior = atual.minusMonths(1);
+    lancar(atual, "ENTRADA", "Prestação de serviços", "6000.00", "Consultoria");
+    lancar(atual, "ENTRADA", "Vendas de produtos", "1500.00", "Venda de produtos");
+    lancar(atual, "SAIDA", "Moradia", "2000.00", "Aluguel");
+    lancar(atual, "SAIDA", "Alimentação", "1200.00", "Mercado do mês");
+    lancar(atual, "SAIDA", "Transporte", "300.00", "Combustível");
+    lancar(atual, "SAIDA", "Lazer", "450.00", "Cinema e restaurante");
+    lancar(atual, "SAIDA", "Assinaturas", "150.00", "Streaming");
+    lancar(anterior, "ENTRADA", "Prestação de serviços", "5000.00", "Consultoria");
+    lancar(anterior, "SAIDA", "Moradia", "2000.00", "Aluguel");
+    lancar(anterior, "SAIDA", "Alimentação", "900.00", "Mercado do mês");
+    lancar(anterior, "SAIDA", "Lazer", "700.00", "Viagem curta");
+  }
+
+  private void lancar(LocalDate data, String tipo, String categoria, String valor, String desc) {
+    Long categoriaId =
+        jdbc.queryForObject(
+            "select id from categoria where empresa_id = ? and nome = ? and tipo = ?",
+            Long.class,
+            empresaId,
+            categoria,
+            tipo);
+    jdbc.update(
+        "insert into lancamento (empresa_id, usuario_id, categoria_id, tipo, valor, data,"
+            + " descricao) values (?, ?, ?, ?, ?, ?, ?)",
+        empresaId,
+        usuarioId,
+        categoriaId,
+        tipo,
+        new BigDecimal(valor),
+        java.sql.Date.valueOf(data),
+        desc);
+  }
+
+  @Test
+  @DisplayName("avaliação dos 40 casos contra o motor ativo; gera target/avaliacao-ia.md")
+  void avaliar() throws IOException {
+    List<CasoAvaliacao> casos = CasoAvaliacao.carregar();
+    AvaliadorCasos avaliador = new AvaliadorCasos(LocalDate.now(FUSO));
+    List<RelatorioAvaliacao.ResultadoCaso> resultados = new ArrayList<>();
+
+    for (CasoAvaliacao caso : casos) {
+      Map<String, Object> antes = uso();
+      long inicio = System.nanoTime();
+      AiResponse resposta = null;
+      String erro = null;
+      try {
+        resposta = responder(caso);
+      } catch (RuntimeException e) {
+        erro = e.getClass().getSimpleName();
+      }
+      long latenciaMs = (System.nanoTime() - inicio) / 1_000_000;
+      Map<String, Object> depois = uso();
+
+      AvaliadorCasos.Avaliacao avaliacao =
+          erro != null
+              ? new AvaliadorCasos.Avaliacao(false, List.of("erro: " + erro))
+              : avaliador.avaliar(caso, resposta);
+      resultados.add(
+          new RelatorioAvaliacao.ResultadoCaso(
+              caso,
+              avaliacao,
+              resposta,
+              latenciaMs,
+              ((BigDecimal) depois.get("custo")).subtract((BigDecimal) antes.get("custo")),
+              (long) depois.get("entrada") - (long) antes.get("entrada"),
+              (long) depois.get("saida") - (long) antes.get("saida"),
+              erro));
+    }
+
+    RelatorioAvaliacao.Contexto contexto =
+        new RelatorioAvaliacao.Contexto(
+            LocalDateTime.now(FUSO).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
+            env.getProperty("ai.motor", "legado"),
+            aiClient.modelosDaCascata(),
+            chunksRag,
+            custoRag);
+    Files.createDirectories(RELATORIO.getParent());
+    Files.writeString(
+        RELATORIO, RelatorioAvaliacao.gerar(contexto, resultados), StandardCharsets.UTF_8);
+
+    assertThat(resultados).hasSize(casos.size());
+  }
+
+  /**
+   * Envia o caso ao motor ativo, numa sessão nova (sem histórico). Hoje só existe o motor legado
+   * ({@link AiService}); a flag {@code ai.motor} entra na fase 2 da migração.
+   */
+  private AiResponse responder(CasoAvaliacao caso) {
+    return aiService.processar(
+        "avaliacao-" + caso.id(), empresaId.toString(), usuarioId.toString(), caso.mensagem());
+  }
+
+  private Map<String, Object> uso() {
+    return jdbc.queryForObject(
+        "select coalesce(sum(custo_usd), 0) as custo, coalesce(sum(tokens_entrada), 0) as entrada,"
+            + " coalesce(sum(tokens_saida), 0) as saida from ai_uso_diario where empresa_id = ?",
+        (rs, i) ->
+            Map.<String, Object>of(
+                "custo", rs.getBigDecimal("custo"),
+                "entrada", rs.getLong("entrada"),
+                "saida", rs.getLong("saida")),
+        empresaId);
+  }
+
+  /** Custo dos embeddings (métrica ia.custo.usd, operacao=embedding): a ingestão não tem tenant. */
+  private BigDecimal custoEmbedding() {
+    MeterRegistry registry = meterRegistry.getIfAvailable();
+    if (registry == null) {
+      return BigDecimal.ZERO;
+    }
+    double total =
+        registry.find("ia.custo.usd").tag("operacao", "embedding").counters().stream()
+            .mapToDouble(Counter::count)
+            .sum();
+    return BigDecimal.valueOf(total);
+  }
+}
