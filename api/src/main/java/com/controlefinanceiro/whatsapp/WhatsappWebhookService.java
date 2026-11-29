@@ -1,8 +1,10 @@
 package com.controlefinanceiro.whatsapp;
 
+import com.controlefinanceiro.ai.AiRateLimiter;
 import com.controlefinanceiro.ai.AiResponse;
 import com.controlefinanceiro.ai.motor.MotorIa;
 import com.controlefinanceiro.categoria.CategoriaService;
+import com.controlefinanceiro.common.LimiteIaExcedidoException;
 import com.controlefinanceiro.common.LogRedacao;
 import com.controlefinanceiro.common.NaoAutorizadoException;
 import com.controlefinanceiro.dashboard.DashboardService;
@@ -50,6 +52,16 @@ public class WhatsappWebhookService {
   private final DashboardService dashboardService;
   private final WhatsappConfirmacaoService confirmacaoService;
 
+  /** Mesmo limite do chat web, por usuário: o WhatsApp não pode ser porta para gastar IA. */
+  private final AiRateLimiter rateLimiter;
+
+  /** Tipos de mensagem da Meta que o canal ainda não interpreta (só texto e botões). */
+  private static final java.util.Set<String> TIPOS_NAO_SUPORTADOS =
+      java.util.Set.of("audio", "image", "video", "document", "sticker", "location", "unsupported");
+
+  static final String TEXTO_TIPO_NAO_SUPORTADO =
+      "Por enquanto eu entendo só mensagens de texto. Escreva, por exemplo: gastei 50 no mercado.";
+
   public WhatsappWebhookService(
       UsuarioTelefoneRepository telefoneRepository,
       WhatsappMensagemProcessadaRepository mensagemRepository,
@@ -59,7 +71,9 @@ public class WhatsappWebhookService {
       LancamentoService lancamentoService,
       CategoriaService categoriaService,
       DashboardService dashboardService,
-      WhatsappConfirmacaoService confirmacaoService) {
+      WhatsappConfirmacaoService confirmacaoService,
+      AiRateLimiter rateLimiter) {
+    this.rateLimiter = rateLimiter;
     this.telefoneRepository = telefoneRepository;
     this.mensagemRepository = mensagemRepository;
     this.confirmacaoRepository = confirmacaoRepository;
@@ -192,6 +206,12 @@ public class WhatsappWebhookService {
       return;
     }
 
+    if (TIPOS_NAO_SUPORTADOS.contains(String.valueOf(message.get("type")))) {
+      envioService.enviarTexto(from, TEXTO_TIPO_NAO_SUPORTADO, messageId);
+      registrarMensagem(messageId, "TIPO_NAO_SUPORTADO");
+      return;
+    }
+
     if (corpo == null || corpo.isBlank()) {
       registrarMensagem(messageId, "REJEITADA");
       return;
@@ -203,6 +223,16 @@ public class WhatsappWebhookService {
         || texto.equalsIgnoreCase("nao")
         || texto.matches("(?i)^(sim|não|nao)\\s+\\d+$")) {
       processarConfirmacaoTexto(messageId, from, texto, empresaId, usuarioId);
+      return;
+    }
+
+    // Limite de IA por usuário (o mesmo do chat web), antes de chamar o motor. Confirmação
+    // (sim/não) não passa por aqui: não usa IA.
+    try {
+      rateLimiter.verificar(usuarioId);
+    } catch (LimiteIaExcedidoException e) {
+      envioService.enviarTexto(from, e.getMessage(), messageId);
+      registrarMensagem(messageId, "LIMITE_IA");
       return;
     }
 

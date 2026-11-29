@@ -81,7 +81,8 @@ class WhatsappProprioUsuarioTest {
             lancamentoService,
             categoriaService,
             dashboardService,
-            confirmacaoService);
+            confirmacaoService,
+            new com.controlefinanceiro.ai.AiRateLimiter());
   }
 
   @Test
