@@ -1,5 +1,6 @@
 package com.controlefinanceiro.ai;
 
+import com.controlefinanceiro.ai.motor.MotorIa;
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.UsuarioContext;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AiController {
 
   private final AiService aiService;
+  private final MotorIa motor;
   private final AiRateLimiter rateLimiter;
 
-  public AiController(AiService aiService, AiRateLimiter rateLimiter) {
+  public AiController(AiService aiService, MotorIa motor, AiRateLimiter rateLimiter) {
     this.aiService = aiService;
+    this.motor = motor;
     this.rateLimiter = rateLimiter;
   }
 
@@ -47,7 +50,7 @@ public class AiController {
         request.sessionId() != null ? request.sessionId() : java.util.UUID.randomUUID().toString();
 
     AiResponse resposta =
-        aiService.processar(sessionId, empresaId, usuarioId.toString(), request.mensagem());
+        motor.responder(sessionId, empresaId, usuarioId.toString(), request.mensagem());
     return ResponseEntity.ok(resposta);
   }
 

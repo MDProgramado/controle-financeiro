@@ -10,24 +10,23 @@ import org.springframework.context.annotation.Primary;
 @Configuration
 public class MotorIaConfig {
 
-  public static final String SPRING_AI = "spring-ai";
+  public static final String SPRING_AI = MotorSpringAi.NOME;
 
   @Bean
   @Primary
-  MotorIa motorIa(@Value("${ai.motor:legado}") String motor, MotorLegado legado) {
-    return selecionar(motor, legado);
+  MotorIa motorIa(
+      @Value("${ai.motor:legado}") String motor, MotorLegado legado, MotorSpringAi springAi) {
+    return selecionar(motor, legado, springAi);
   }
 
-  /** Valor inválido ou motor ainda não implementado falha ao subir, nunca em silêncio. */
-  static MotorIa selecionar(String motor, MotorLegado legado) {
+  /** Valor inválido falha ao subir, nunca em silêncio. */
+  static MotorIa selecionar(String motor, MotorLegado legado, MotorSpringAi springAi) {
     String valor = motor == null ? MotorLegado.NOME : motor.trim().toLowerCase(Locale.ROOT);
     if (valor.isEmpty() || MotorLegado.NOME.equals(valor)) {
       return legado;
     }
     if (SPRING_AI.equals(valor)) {
-      throw new IllegalStateException(
-          "ai.motor=spring-ai ainda não está disponível (motor Spring AI entra na fase 4 da"
-              + " migração). Use ai.motor=legado.");
+      return springAi;
     }
     throw new IllegalStateException(
         "ai.motor inválido: '" + motor + "'. Valores aceitos: legado | spring-ai.");

@@ -46,11 +46,12 @@ class MotorIaTest {
   @DisplayName("ai.motor: padrão e 'legado' escolhem o legado; valor inválido falha ao subir")
   void selecaoPelaFlag() {
     MotorLegado legado = new MotorLegado(mock(AiService.class), mock(IaExtracaoService.class));
+    MotorSpringAi springAi = mock(MotorSpringAi.class);
 
-    assertThat(MotorIaConfig.selecionar("legado", legado)).isSameAs(legado);
-    assertThat(MotorIaConfig.selecionar(" LEGADO ", legado)).isSameAs(legado);
-    assertThat(MotorIaConfig.selecionar(null, legado)).isSameAs(legado);
-    assertThatThrownBy(() -> MotorIaConfig.selecionar("gpt", legado))
+    assertThat(MotorIaConfig.selecionar("legado", legado, springAi)).isSameAs(legado);
+    assertThat(MotorIaConfig.selecionar(" LEGADO ", legado, springAi)).isSameAs(legado);
+    assertThat(MotorIaConfig.selecionar(null, legado, springAi)).isSameAs(legado);
+    assertThatThrownBy(() -> MotorIaConfig.selecionar("gpt", legado, springAi))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("ai.motor")
         .hasMessageContaining("legado")
@@ -58,12 +59,12 @@ class MotorIaTest {
   }
 
   @Test
-  @DisplayName("ai.motor=spring-ai ainda não tem implementação nesta fase: falha clara ao subir")
-  void springAiAindaIndisponivel() {
+  @DisplayName("ai.motor=spring-ai seleciona o MotorSpringAi (fase 4)")
+  void springAiSelecionado() {
     MotorLegado legado = new MotorLegado(mock(AiService.class), mock(IaExtracaoService.class));
+    MotorSpringAi springAi = mock(MotorSpringAi.class);
 
-    assertThatThrownBy(() -> MotorIaConfig.selecionar("spring-ai", legado))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("spring-ai");
+    assertThat(MotorIaConfig.selecionar("spring-ai", legado, springAi)).isSameAs(springAi);
+    assertThat(MotorIaConfig.selecionar(" Spring-AI ", legado, springAi)).isSameAs(springAi);
   }
 }
