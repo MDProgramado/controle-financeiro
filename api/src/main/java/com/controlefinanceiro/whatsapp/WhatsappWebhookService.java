@@ -3,16 +3,13 @@ package com.controlefinanceiro.whatsapp;
 import com.controlefinanceiro.ai.AiRateLimiter;
 import com.controlefinanceiro.ai.AiResponse;
 import com.controlefinanceiro.ai.motor.MotorIa;
-import com.controlefinanceiro.categoria.CategoriaService;
 import com.controlefinanceiro.common.LimiteIaExcedidoException;
 import com.controlefinanceiro.common.LogRedacao;
-import com.controlefinanceiro.common.NaoAutorizadoException;
+import com.controlefinanceiro.common.Relogio;
 import com.controlefinanceiro.dashboard.DashboardService;
 import com.controlefinanceiro.dashboard.dto.DashboardResponse;
-import com.controlefinanceiro.lancamento.LancamentoService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +19,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -47,9 +43,9 @@ public class WhatsappWebhookService {
   /** Motor de IA ativo (ai.motor): legado ou spring-ai, mesmo contrato AiResponse. */
   private final MotorIa motor;
 
-  private final LancamentoService lancamentoService;
-  private final CategoriaService categoriaService;
+  private final CategoriaDaProposta categoriaDaProposta;
   private final DashboardService dashboardService;
+  private final Relogio relogio;
   private final WhatsappConfirmacaoService confirmacaoService;
 
   /** Mesmo limite do chat web, por usuário: o WhatsApp não pode ser porta para gastar IA. */
@@ -58,6 +54,12 @@ public class WhatsappWebhookService {
   /** Tipos de mensagem da Meta que o canal ainda não interpreta (só texto e botões). */
   private static final java.util.Set<String> TIPOS_NAO_SUPORTADOS =
       java.util.Set.of("audio", "image", "video", "document", "sticker", "location", "unsupported");
+
+  /** "sim", "não", "sim 12", "não 12", "sim todos", "não todos" (com ou sem acento). */
+  static final java.util.regex.Pattern CONFIRMACAO =
+      java.util.regex.Pattern.compile(
+          "^(sim|não|nao)(\\s+(\\d+|todos))?$",
+          java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
 
   static final String TEXTO_TIPO_NAO_SUPORTADO =
       "Por enquanto eu entendo só mensagens de texto. Escreva, por exemplo: gastei 50 no mercado.";
@@ -68,19 +70,19 @@ public class WhatsappWebhookService {
       WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
       WhatsappEnvioService envioService,
       MotorIa motor,
-      LancamentoService lancamentoService,
-      CategoriaService categoriaService,
+      CategoriaDaProposta categoriaDaProposta,
       DashboardService dashboardService,
       WhatsappConfirmacaoService confirmacaoService,
-      AiRateLimiter rateLimiter) {
+      AiRateLimiter rateLimiter,
+      Relogio relogio) {
+    this.relogio = relogio;
     this.rateLimiter = rateLimiter;
     this.telefoneRepository = telefoneRepository;
     this.mensagemRepository = mensagemRepository;
     this.confirmacaoRepository = confirmacaoRepository;
     this.envioService = envioService;
     this.motor = motor;
-    this.lancamentoService = lancamentoService;
-    this.categoriaService = categoriaService;
+    this.categoriaDaProposta = categoriaDaProposta;
     this.dashboardService = dashboardService;
     this.confirmacaoService = confirmacaoService;
   }
@@ -218,10 +220,7 @@ public class WhatsappWebhookService {
     }
 
     String texto = corpo.trim();
-    if (texto.equalsIgnoreCase("sim")
-        || texto.equalsIgnoreCase("não")
-        || texto.equalsIgnoreCase("nao")
-        || texto.matches("(?i)^(sim|não|nao)\\s+\\d+$")) {
+    if (CONFIRMACAO.matcher(texto).matches()) {
       processarConfirmacaoTexto(messageId, from, texto, empresaId, usuarioId);
       return;
     }
@@ -270,58 +269,140 @@ public class WhatsappWebhookService {
       Long empresaId,
       Long usuarioId,
       AiResponse resposta) {
-    AiResponse.AiPropostaLancamento proposta = resposta.proposta();
-    if (proposta == null || proposta.valor() == null) {
-      envioService.enviarTexto(
-          from, "Valor inválido ou zero. Envie novamente com um valor válido.", messageId);
+    List<AiResponse.AiPropostaLancamento> propostas =
+        resposta.propostas() != null && !resposta.propostas().isEmpty()
+            ? resposta.propostas()
+            : (resposta.proposta() == null ? List.of() : List.of(resposta.proposta()));
+    // Valida TODAS antes de criar qualquer pendência (mesma regra do LancamentoService).
+    for (AiResponse.AiPropostaLancamento p : propostas) {
+      String erro = erroDeValor(p);
+      if (erro != null) {
+        envioService.enviarTexto(from, erro, messageId);
+        registrarMensagem(messageId, "REJEITADA");
+        return;
+      }
+    }
+    if (propostas.isEmpty()) {
+      envioService.enviarTexto(from, erroDeValor(null), messageId);
       registrarMensagem(messageId, "REJEITADA");
       return;
     }
 
-    // Valida valor (mesma regra do LancamentoService: positivo, max 2 casas)
-    if (proposta.valor().signum() <= 0) {
-      envioService.enviarTexto(from, "Valor deve ser positivo. Envie novamente.", messageId);
-      registrarMensagem(messageId, "REJEITADA");
-      return;
+    // Uma pendência POR proposta, com a categoria real já resolvida (NÃO grava lançamento ainda).
+    List<ItemResumo> itens = new java.util.ArrayList<>();
+    for (AiResponse.AiPropostaLancamento p : propostas) {
+      CategoriaDaProposta.Resolvida categoria =
+          categoriaDaProposta.resolver(empresaId, p.categoriaSugerida(), p.tipo());
+      String data =
+          p.data() != null && p.data().matches("\\d{4}-\\d{2}-\\d{2}")
+              ? p.data()
+              : relogio.hoje().toString();
+      Map<String, Object> dados = new java.util.LinkedHashMap<>();
+      dados.put("tipo", p.tipo());
+      dados.put("valor", p.valor().toPlainString());
+      dados.put("data", data);
+      dados.put("categoriaId", categoria.id());
+      dados.put("categoriaNome", categoria.nome());
+      dados.put("categoriaSugerida", p.categoriaSugerida());
+      dados.put("descricao", p.descricao());
+      WhatsappConfirmacaoPendente pendencia = new WhatsappConfirmacaoPendente();
+      pendencia.setUsuarioTelefone(telefone);
+      pendencia.setProposta(toJson(dados));
+      pendencia.setExpiraEm(relogio.agora().plus(CONFIRMACAO_VALIDADE_HORAS, ChronoUnit.HOURS));
+      pendencia.setStatus("PENDENTE");
+      pendencia = confirmacaoRepository.saveAndFlush(pendencia);
+      itens.add(new ItemResumo(pendencia.getId(), p, data, categoria));
     }
 
-    if (proposta.valor().scale() > 2) {
-      envioService.enviarTexto(
-          from, "Valor deve ter no máximo 2 casas decimais. Envie novamente.", messageId);
-      registrarMensagem(messageId, "REJEITADA");
-      return;
-    }
-
-    // Cria pendência de confirmação (NÃO grava lançamento ainda)
-    WhatsappConfirmacaoPendente pendencia = new WhatsappConfirmacaoPendente();
-    pendencia.setUsuarioTelefone(telefone);
-    pendencia.setProposta(
-        toJson(
-            Map.of(
-                "tipo", proposta.tipo(),
-                "valor", proposta.valor().toPlainString(),
-                "data", proposta.data(),
-                "categoriaSugerida", proposta.categoriaSugerida(),
-                "descricao", proposta.descricao())));
-    pendencia.setExpiraEm(OffsetDateTime.now().plus(CONFIRMACAO_VALIDADE_HORAS, ChronoUnit.HOURS));
-    pendencia.setStatus("PENDENTE");
-    pendencia = confirmacaoRepository.saveAndFlush(pendencia);
-
-    // Envia resumo com botões Confirmar/Cancelar
-    String resumo =
-        String.format(
-            "Entendi este lançamento: %s de %s em %s.%s Deseja confirmar? Responda sim %d ou não %d.",
-            proposta.tipo().equals("ENTRADA") ? "Entrada" : "Saída",
-            proposta.valor().toPlainString(),
-            proposta.data(),
-            proposta.categoriaSugerida() != null
-                ? " Categoria sugerida: " + proposta.categoriaSugerida()
-                : "",
-            pendencia.getId(),
-            pendencia.getId());
+    Long primeira = itens.get(0).pendenciaId();
     envioService.enviarConfirmacao(
-        from, resumo, "CONFIRMAR_" + pendencia.getId(), "CANCELAR_" + pendencia.getId(), messageId);
+        from,
+        resumoDasPropostas(itens),
+        "CONFIRMAR_" + primeira,
+        "CANCELAR_" + primeira,
+        messageId);
     registrarMensagem(messageId, "CONFIRMACAO_PENDENTE");
+  }
+
+  /** Uma linha do resumo de propostas. */
+  private record ItemResumo(
+      Long pendenciaId,
+      AiResponse.AiPropostaLancamento proposta,
+      String data,
+      CategoriaDaProposta.Resolvida categoria) {}
+
+  /** Mesma regra de valor do LancamentoService: presente, positivo e no máximo 2 casas. */
+  private static String erroDeValor(AiResponse.AiPropostaLancamento p) {
+    if (p == null || p.valor() == null || p.tipo() == null) {
+      return "Valor inválido ou zero. Envie novamente com um valor válido.";
+    }
+    if (p.valor().signum() <= 0) {
+      return "Valor deve ser positivo. Envie novamente.";
+    }
+    if (p.valor().scale() > 2) {
+      return "Valor deve ter no máximo 2 casas decimais. Envie novamente.";
+    }
+    return null;
+  }
+
+  /**
+   * Resumo único das propostas, cada uma com o seu id para confirmar ("sim 12") e, com mais de uma,
+   * "sim todos" / "não todos". A categoria mostrada é a REAL que vai ser gravada; sem
+   * correspondência, avisa que usou a "Outros" do tipo.
+   */
+  static String resumoDasPropostas(List<ItemResumo> itens) {
+    StringBuilder sb = new StringBuilder();
+    if (itens.size() == 1) {
+      ItemResumo i = itens.get(0);
+      sb.append("Entendi este lançamento: ").append(linhaDoResumo(i)).append(".\n");
+      avisoDeCategoria(sb, i);
+      sb.append("Responda sim ")
+          .append(i.pendenciaId())
+          .append(" para gravar ou não ")
+          .append(i.pendenciaId())
+          .append(" para cancelar.");
+      return sb.toString();
+    }
+    sb.append("Entendi ").append(itens.size()).append(" lançamentos:\n");
+    for (ItemResumo i : itens) {
+      sb.append(i.pendenciaId()).append(") ").append(linhaDoResumo(i)).append('\n');
+    }
+    for (ItemResumo i : itens) {
+      avisoDeCategoria(sb, i);
+    }
+    sb.append("Para gravar: ");
+    itens.forEach(i -> sb.append("sim ").append(i.pendenciaId()).append(", "));
+    sb.append("ou sim todos.\nPara cancelar: ");
+    itens.forEach(i -> sb.append("não ").append(i.pendenciaId()).append(", "));
+    sb.append("ou não todos.");
+    return sb.toString();
+  }
+
+  private static String linhaDoResumo(ItemResumo i) {
+    AiResponse.AiPropostaLancamento p = i.proposta();
+    String linha =
+        ("ENTRADA".equals(p.tipo()) ? "Entrada" : "Saída")
+            + " de "
+            + com.controlefinanceiro.ai.RespostasIa.formatarMoeda(p.valor())
+            + " em "
+            + LocalDate.parse(i.data())
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+            + " — "
+            + i.categoria().nome();
+    return p.descricao() == null || p.descricao().isBlank()
+        ? linha
+        : linha + " (" + p.descricao().trim() + ")";
+  }
+
+  private static void avisoDeCategoria(StringBuilder sb, ItemResumo i) {
+    String sugerida = i.proposta().categoriaSugerida();
+    if (i.categoria().semCorrespondencia() && sugerida != null && !sugerida.isBlank()) {
+      sb.append("Não encontrei a categoria \"")
+          .append(sugerida.trim())
+          .append("\"; usei ")
+          .append(i.categoria().nome())
+          .append(". Você pode mudar depois no app.\n");
+    }
   }
 
   private void processarConfirmacaoBotao(
@@ -493,36 +574,9 @@ public class WhatsappWebhookService {
     registrarMensagem(messageId, "ESCLARECIMENTO");
   }
 
-  private Long resolverCategoria(Long empresaId, String nome, String tipo) {
-    // Usa CategoriaService para listar e buscar por nome sugerido
-    // A IA não tem acesso aos IDs reais, então resolvemos pelo nome
-    List<com.controlefinanceiro.categoria.CategoriaResponse> categorias = null;
-    try {
-      categorias = categoriaService.listar(empresaId);
-    } catch (NaoAutorizadoException | AccessDeniedException e) {
-      return null;
-    }
-    if (categorias == null) {
-      return null;
-    }
-    for (com.controlefinanceiro.categoria.CategoriaResponse c : categorias) {
-      if (c.nome().equalsIgnoreCase(nome) && c.tipo().equalsIgnoreCase(tipo)) {
-        return c.id();
-      }
-    }
-    // Se houver múltiplas com o mesmo nome mas tipos diferentes, já filtramos por tipo acima.
-    // Se não encontrou exatamente, tenta match parcial por nome e tipo
-    for (com.controlefinanceiro.categoria.CategoriaResponse c : categorias) {
-      if (c.nome().equalsIgnoreCase(nome) && c.tipo().equalsIgnoreCase(tipo)) {
-        return c.id();
-      }
-    }
-    return null;
-  }
-
   private LocalDate extrairMesReferencia(String texto) {
-    // Simplificado: usa o mês corrente. Em produção, extrair "janeiro/2026" etc.
-    return LocalDate.now();
+    // Simplificado: o mês corrente de São Paulo. Extrair "janeiro/2026" etc. fica para depois.
+    return relogio.hoje();
   }
 
   private String formatarMoeda(BigDecimal valor) {

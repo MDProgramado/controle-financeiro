@@ -12,11 +12,9 @@ import static org.mockito.Mockito.when;
 
 import com.controlefinanceiro.ai.AiRateLimiter;
 import com.controlefinanceiro.ai.motor.MotorIa;
-import com.controlefinanceiro.categoria.CategoriaService;
 import com.controlefinanceiro.common.LimiteIaExcedidoException;
 import com.controlefinanceiro.dashboard.DashboardService;
 import com.controlefinanceiro.empresa.Empresa;
-import com.controlefinanceiro.lancamento.LancamentoService;
 import com.controlefinanceiro.usuario.Usuario;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -54,11 +52,11 @@ class WhatsappWebhookServiceTest {
             mock(WhatsappConfirmacaoPendenteRepository.class),
             envioService,
             motor,
-            mock(LancamentoService.class),
-            mock(CategoriaService.class),
+            mock(CategoriaDaProposta.class),
             mock(DashboardService.class),
             mock(WhatsappConfirmacaoService.class),
-            rateLimiter);
+            rateLimiter,
+            new com.controlefinanceiro.common.Relogio());
   }
 
   @ParameterizedTest

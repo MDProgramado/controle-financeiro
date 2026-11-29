@@ -10,14 +10,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.controlefinanceiro.ai.AiService;
-import com.controlefinanceiro.categoria.CategoriaResponse;
-import com.controlefinanceiro.categoria.CategoriaService;
 import com.controlefinanceiro.dashboard.DashboardService;
 import com.controlefinanceiro.empresa.Empresa;
 import com.controlefinanceiro.lancamento.LancamentoService;
 import com.controlefinanceiro.usuario.Usuario;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,7 +48,6 @@ class WhatsappProprioUsuarioTest {
     envioService = mock(WhatsappEnvioService.class);
     AiService aiService = mock(AiService.class);
     lancamentoService = mock(LancamentoService.class);
-    CategoriaService categoriaService = mock(CategoriaService.class);
     DashboardService dashboardService = mock(DashboardService.class);
 
     empresa = new Empresa();
@@ -65,12 +61,17 @@ class WhatsappProprioUsuarioTest {
     when(telefoneRepository.buscarRemetente(NUMERO)).thenReturn(Optional.of(telefoneB));
     when(confirmacaoRepository.findById(42L)).thenReturn(Optional.of(pendencia));
     when(confirmacaoRepository.confirmar(anyLong(), anyLong(), any())).thenReturn(1);
-    when(categoriaService.listar(1L))
-        .thenReturn(List.of(new CategoriaResponse(5L, "Alimentação", "SAIDA", true, true)));
+    CategoriaDaProposta categoriaDaProposta = mock(CategoriaDaProposta.class);
+    when(categoriaDaProposta.resolver(1L, "Alimentação", "SAIDA"))
+        .thenReturn(new CategoriaDaProposta.Resolvida(5L, "Alimentação", false));
 
     WhatsappConfirmacaoService confirmacaoService =
         new WhatsappConfirmacaoService(
-            confirmacaoRepository, telefoneRepository, lancamentoService, categoriaService);
+            confirmacaoRepository,
+            telefoneRepository,
+            lancamentoService,
+            categoriaDaProposta,
+            new com.controlefinanceiro.common.Relogio());
     service =
         new WhatsappWebhookService(
             telefoneRepository,
@@ -78,11 +79,11 @@ class WhatsappProprioUsuarioTest {
             confirmacaoRepository,
             envioService,
             new com.controlefinanceiro.ai.motor.MotorLegado(aiService, null),
-            lancamentoService,
-            categoriaService,
+            categoriaDaProposta,
             dashboardService,
             confirmacaoService,
-            new com.controlefinanceiro.ai.AiRateLimiter());
+            new com.controlefinanceiro.ai.AiRateLimiter(),
+            new com.controlefinanceiro.common.Relogio());
   }
 
   @Test
