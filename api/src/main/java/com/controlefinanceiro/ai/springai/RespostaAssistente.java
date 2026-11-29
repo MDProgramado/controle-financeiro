@@ -21,7 +21,7 @@ public record RespostaAssistente(
         @JsonPropertyDescription(
             "Resposta ao usuário em português do Brasil; valores no formato R$ 1.234,56")
         String texto,
-    @Valid @JsonPropertyDescription("Propostas de lançamento (só quando intent = LANCAMENTO)")
+    @JsonPropertyDescription("Propostas de lançamento (só quando intent = LANCAMENTO)")
         List<@NotNull @Valid PropostaIa> propostas,
     @JsonPropertyDescription("Opções curtas de resposta (só quando intent = ESCLARECIMENTO)")
         List<@NotBlank @Size(max = 120) String> opcoes) {
