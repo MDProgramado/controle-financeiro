@@ -1,8 +1,6 @@
 package com.controlefinanceiro.ai;
 
 import com.controlefinanceiro.common.ServicoIaIndisponivelException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -22,6 +20,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Cliente HTTP para a OpenRouter (API compatível com chat completions).
@@ -35,7 +35,7 @@ import org.springframework.web.client.RestClientResponseException;
 public class AiClient {
 
   private static final Logger LOG = LoggerFactory.getLogger(AiClient.class);
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final long MARGEM_TENTATIVA_MS = 8000L;
 
   /** Valores que desligam uma lista de modelos (último recurso). */
@@ -617,15 +617,15 @@ public class AiClient {
 
     JsonNode erro = raiz.get("error");
     if (erro != null && !erro.isNull()) {
-      String msg = erro.path("message").asText("erro desconhecido");
+      String msg = erro.path("message").asString("erro desconhecido");
       throw new ServicoIaIndisponivelException("O serviço de IA retornou erro: " + msg);
     }
 
     JsonNode choice = raiz.path("choices").path(0);
     JsonNode content = choice.path("message").path("content");
-    String finishReason = choice.path("finish_reason").asText("");
+    String finishReason = choice.path("finish_reason").asString("");
     String modeloUsado =
-        raiz.path("model").asText(modeloSolicitado == null ? "desconhecido" : modeloSolicitado);
+        raiz.path("model").asString(modeloSolicitado == null ? "desconhecido" : modeloSolicitado);
     LOG.info("Resposta IA: modelo={} finish_reason={} etapa={}", modeloUsado, finishReason, etapa);
 
     if ("length".equals(finishReason)) {
@@ -635,7 +635,7 @@ public class AiClient {
     if (content.isMissingNode() || content.isNull()) {
       throw new ServicoIaIndisponivelException("O serviço de IA devolveu uma resposta vazia.");
     }
-    String texto = content.asText("");
+    String texto = content.asString("");
     if (texto.isBlank()) {
       throw new ServicoIaIndisponivelException("O serviço de IA devolveu uma resposta vazia.");
     }
@@ -654,7 +654,7 @@ public class AiClient {
       JsonNode usage = MAPPER.readTree(json).path("usage");
       JsonNode custo = usage.path("cost");
       BigDecimal custoUsd =
-          custo.isNumber() || custo.isTextual() ? new BigDecimal(custo.asText()) : BigDecimal.ZERO;
+          custo.isNumber() || custo.isString() ? new BigDecimal(custo.asString()) : BigDecimal.ZERO;
       return new UsoIa(
           operacao,
           modelo,
@@ -704,7 +704,7 @@ public class AiClient {
   private String extrairModeloUsado(String json) {
     try {
       JsonNode raiz = MAPPER.readTree(json);
-      return raiz.path("model").asText("desconhecido");
+      return raiz.path("model").asString("desconhecido");
     } catch (Exception e) {
       return "desconhecido";
     }

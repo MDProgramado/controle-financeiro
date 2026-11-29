@@ -273,9 +273,8 @@ public class WhatsappConfirmacaoService {
   @SuppressWarnings("unchecked")
   private Map<String, Object> parseJson(String json) {
     try {
-      return new com.fasterxml.jackson.databind.ObjectMapper()
-          .readValue(
-              json, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+      return new tools.jackson.databind.ObjectMapper()
+          .readValue(json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
     } catch (Exception e) {
       throw new RuntimeException(e);
     }

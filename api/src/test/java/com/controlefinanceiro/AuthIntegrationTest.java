@@ -2,13 +2,12 @@ package com.controlefinanceiro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -16,9 +15,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração de autenticação (AUTH-01/02/05) com PostgreSQL real e Flyway completo
@@ -26,11 +27,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * campo desconhecido é rejeitado e rotas protegidas devolvem 401 sem/inválido.
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AuthIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture ÓBVIO de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -47,11 +49,11 @@ class AuthIntegrationTest {
     JsonNode token = mapper.readTree(response.getBody()).get("token");
     assertThat(token).isNotNull();
 
-    JsonNode payload = decodificarPayload(token.asText());
+    JsonNode payload = decodificarPayload(token.asString());
 
-    assertThat(payload.get("sub").asText()).isEqualTo("admin@controle.com");
+    assertThat(payload.get("sub").asString()).isEqualTo("admin@controle.com");
     assertThat(payload.get("empresa_id").asLong()).isEqualTo(1L);
-    assertThat(payload.get("role").asText()).isEqualTo("ADMIN");
+    assertThat(payload.get("role").asString()).isEqualTo("ADMIN");
 
     // D-01: validade de 8h = 28800s (tolerância de 60s)
     long iat = payload.get("iat").asLong();
@@ -105,7 +107,7 @@ class AuthIntegrationTest {
   }
 
   private String detalhe(ResponseEntity<String> response) throws Exception {
-    return mapper.readTree(response.getBody()).get("detail").asText();
+    return mapper.readTree(response.getBody()).get("detail").asString();
   }
 
   private JsonNode decodificarPayload(String token) throws Exception {

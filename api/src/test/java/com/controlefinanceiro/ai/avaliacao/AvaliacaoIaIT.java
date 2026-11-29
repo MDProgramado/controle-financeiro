@@ -35,9 +35,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Avaliação da IA contra o conjunto {@code avaliacao-ia/casos.jsonl}, usando a OpenRouter REAL
@@ -64,7 +64,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AvaliacaoIaIT {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final Path CORPUS =

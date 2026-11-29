@@ -30,7 +30,9 @@ spring:
     deserialization:
       # Rejeita campos extras no body (pré-requisito do teste "campo desconhecido → 400")
       fail-on-unknown-properties: true
-    serialization:
+    # Boot 4 / Jackson 3: WRITE_BIGDECIMAL_AS_PLAIN virou StreamWriteFeature, então a chave saiu
+    # de spring.jackson.serialization.* para spring.jackson.write.*.
+    write:
       # Preserva precisão de BigDecimal (NUMERIC(14,2)) no JSON: sem notação científica,
       # sem perda de casas decimais (DSH-05, LAN-05)
       write-bigdecimal-as-plain: true

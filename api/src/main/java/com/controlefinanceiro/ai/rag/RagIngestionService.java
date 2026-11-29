@@ -1,7 +1,5 @@
 package com.controlefinanceiro.ai.rag;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,11 +10,13 @@ import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class RagIngestionService {
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final org.slf4j.Logger LOG =
       org.slf4j.LoggerFactory.getLogger(RagIngestionService.class);
 
@@ -124,7 +124,7 @@ public class RagIngestionService {
 
   private String texto(JsonNode json, String campo) {
     JsonNode valor = json.get(campo);
-    return valor == null || valor.isNull() ? null : valor.asText();
+    return valor == null || valor.isNull() ? null : valor.asString();
   }
 
   private String textoParaEmbedding(RagMeta meta) {

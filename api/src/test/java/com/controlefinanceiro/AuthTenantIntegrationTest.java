@@ -2,8 +2,6 @@ package com.controlefinanceiro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -13,8 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -23,9 +22,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * R3/AUTH-03 (coração da regra de tenant): o {@code empresa_id} vem SÓ do token — um client hostil
@@ -33,12 +34,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * /api/auth/me (sessão para o BFF) e expiração do token (D-01: 8h sem refresh).
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("it")
 class AuthTenantIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture ÓBVIO de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -78,9 +80,9 @@ class AuthTenantIntegrationTest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     JsonNode sessao = mapper.readTree(response.getBody());
-    assertThat(sessao.get("email").asText()).isEqualTo("admin@controle.com");
+    assertThat(sessao.get("email").asString()).isEqualTo("admin@controle.com");
     assertThat(sessao.get("empresa_id").asLong()).isEqualTo(1L);
-    assertThat(sessao.get("role").asText()).isEqualTo("ADMIN");
+    assertThat(sessao.get("role").asString()).isEqualTo("ADMIN");
   }
 
   @Test
@@ -104,7 +106,7 @@ class AuthTenantIntegrationTest {
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     try {
-      return mapper.readTree(response.getBody()).get("token").asText();
+      return mapper.readTree(response.getBody()).get("token").asString();
     } catch (Exception e) {
       throw new IllegalStateException(e);
     }

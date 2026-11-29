@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.ai.AiResponse;
 import com.controlefinanceiro.ai.SanitizadorPrompt;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -12,6 +11,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 class AvaliadorCasosTest {
 
@@ -187,11 +187,11 @@ class AvaliadorCasosTest {
           .path("itens")
           .forEach(
               item -> {
-                assertThat(new BigDecimal(item.path("valor").asText()).scale())
+                assertThat(new BigDecimal(item.path("valor").asString()).scale())
                     .as(c.id())
                     .isEqualTo(2);
-                assertThat(item.path("tipo").asText()).as(c.id()).isIn("ENTRADA", "SAIDA");
-                assertThat(LocalDate.parse(avaliador.resolverData(item.path("data").asText())))
+                assertThat(item.path("tipo").asString()).as(c.id()).isIn("ENTRADA", "SAIDA");
+                assertThat(LocalDate.parse(avaliador.resolverData(item.path("data").asString())))
                     .as(c.id())
                     .isNotNull();
                 assertThat(item.path("categoriaSugerida").isArray()).as(c.id()).isTrue();

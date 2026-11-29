@@ -2,8 +2,6 @@ package com.controlefinanceiro.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -16,8 +14,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -28,9 +27,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Item 3.1/3.3: tabela ai_uso_diario (upsert acumulativo), endpoint de uso isolado por empresa e
@@ -39,7 +40,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 // Testes do Spring Boot desligam os exportadores de métricas por padrão; o Prometheus precisa
 // deles.
-@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
+@org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics
+@AutoConfigureTestRestTemplate
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -51,7 +53,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AiUsoIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final String SENHA = "fixture-somente-testes-it";
   private static final String SUFIXO = UUID.randomUUID().toString().substring(0, 8);
@@ -262,7 +264,7 @@ class AiUsoIntegrationTest {
     ResponseEntity<String> resposta =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
-    return mapper.readTree(resposta.getBody()).get("token").asText();
+    return mapper.readTree(resposta.getBody()).get("token").asString();
   }
 
   private Long criarEmpresa(String nome) {

@@ -17,9 +17,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Item 6: retenção LGPD da memória do chat (ai.memoria.retencao-dias), com datas fixas. */
 @Testcontainers
@@ -35,7 +35,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AiMemoriaRetencaoIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final String SUFIXO = UUID.randomUUID().toString().substring(0, 8);
   private static final Instant AGORA = Instant.parse("2026-06-01T12:00:00Z");

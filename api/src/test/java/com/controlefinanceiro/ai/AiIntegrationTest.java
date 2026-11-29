@@ -9,12 +9,12 @@ import com.controlefinanceiro.common.Role;
 import com.controlefinanceiro.usuario.TenantOnboardingService;
 import com.controlefinanceiro.usuario.Usuario;
 import com.controlefinanceiro.usuario.UsuarioRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -23,9 +23,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração do endpoint POST /api/ai/chat (Prompt 5/6 — fase IA). Testa a interpretação
@@ -33,11 +34,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * não-exposição do empresa_id (R3 gate).
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AiIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture óbvio de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -252,6 +254,6 @@ class AiIntegrationTest {
     String corpo = "{\"email\":\"%s\",\"senha\":\"%s\"}".formatted(email, senha);
     ResponseEntity<String> response =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
-    return mapper.readTree(response.getBody()).get("token").asText();
+    return mapper.readTree(response.getBody()).get("token").asString();
   }
 }

@@ -506,9 +506,8 @@ public class WhatsappWebhookService {
 
   private Map<String, Object> parseJson(String json) {
     try {
-      return new com.fasterxml.jackson.databind.ObjectMapper()
-          .readValue(
-              json, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+      return new tools.jackson.databind.ObjectMapper()
+          .readValue(json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
     } catch (Exception e) {
       throw new RuntimeException(e);
     }
@@ -516,7 +515,7 @@ public class WhatsappWebhookService {
 
   private String toJson(Map<String, Object> map) {
     try {
-      return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(map);
+      return new tools.jackson.databind.ObjectMapper().writeValueAsString(map);
     } catch (Exception e) {
       throw new RuntimeException(e);
     }

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 import com.controlefinanceiro.ai.AiClient;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -33,8 +32,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.io.ByteArrayResource;
@@ -49,9 +49,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração da importação de PDFs (fase 5, 05-04) com PostgreSQL real e Flyway completo
@@ -64,11 +65,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * por empresa do token (R3).
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ImportacaoPdfIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture óbvio de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -224,7 +226,7 @@ class ImportacaoPdfIntegrationTest {
             .build();
     HttpResponse<String> resposta = client.send(request, BodyHandlers.ofString());
 
-    assertThat(resposta.statusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE.value());
+    assertThat(resposta.statusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE.value());
     assertThat(resposta.body()).contains("excede");
   }
 
@@ -606,6 +608,6 @@ class ImportacaoPdfIntegrationTest {
     String corpo = "{\"email\":\"%s\",\"senha\":\"%s\"}".formatted(email, senha);
     ResponseEntity<String> response =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
-    return mapper.readTree(response.getBody()).get("token").asText();
+    return mapper.readTree(response.getBody()).get("token").asString();
   }
 }

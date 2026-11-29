@@ -2,8 +2,6 @@ package com.controlefinanceiro.importacao;
 
 import com.controlefinanceiro.ai.AiClient;
 import com.controlefinanceiro.common.LogRedacao;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -16,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Extração e classificação de lançamentos financeiros a partir do texto do PDF via IA (fase 5).
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 public class IaExtracaoService {
 
   private static final Logger LOG = LoggerFactory.getLogger(IaExtracaoService.class);
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   /** Acima disso o texto é dividido em chunks (1 chamada de IA por chunk). */
   private static final int LIMITE_CARACTERES_CHUNK = 25_000;
@@ -240,13 +240,13 @@ public class IaExtracaoService {
    * item ir para {@code rejeitados} sem derrubar o documento.
    */
   private ItemExtraido parseItem(JsonNode no) {
-    String dataStr = no.path("data").asText(null);
+    String dataStr = no.path("data").asString(null);
     if (dataStr == null || !PADRAO_DATA.matcher(dataStr).matches()) {
       throw new IllegalArgumentException("DATA_INVALIDA");
     }
     LocalDate data = LocalDate.parse(dataStr, DateTimeFormatter.ISO_LOCAL_DATE);
 
-    String descricao = no.path("descricao").asText(null);
+    String descricao = no.path("descricao").asString(null);
     if (descricao == null || descricao.isBlank()) {
       throw new IllegalArgumentException("DESCRICAO_INVALIDA");
     }
@@ -255,22 +255,22 @@ public class IaExtracaoService {
       descricao = descricao.substring(0, 200);
     }
 
-    BigDecimal valor = parseValor(no.path("valor").asText(null));
+    BigDecimal valor = parseValor(no.path("valor").asString(null));
     if (valor == null || valor.compareTo(VALOR_MINIMO) < 0) {
       throw new IllegalArgumentException("VALOR_INVALIDO");
     }
 
-    String tipo = no.path("tipo").asText(null);
+    String tipo = no.path("tipo").asString(null);
     if (!"RECEITA".equals(tipo) && !"DESPESA_PAGA".equals(tipo) && !"A_PAGAR".equals(tipo)) {
       throw new IllegalArgumentException("TIPO_INVALIDO");
     }
 
-    String categoria = no.path("categoria").asText(null);
+    String categoria = no.path("categoria").asString(null);
     if (categoria == null || categoria.isBlank()) {
       throw new IllegalArgumentException("CATEGORIA_INVALIDA");
     }
 
-    String origem = no.path("origem").asText(null);
+    String origem = no.path("origem").asString(null);
     if (!"CARTAO".equals(origem) && !"EXTRATO".equals(origem)) {
       throw new IllegalArgumentException("ORIGEM_INVALIDA");
     }
@@ -295,12 +295,12 @@ public class IaExtracaoService {
   }
 
   private FaturaExtraida parseFatura(JsonNode no) {
-    BigDecimal total = parseValor(no.path("total").asText(null));
+    BigDecimal total = parseValor(no.path("total").asString(null));
     if (total == null) {
       return null; // fatura incompleta é descartada silenciosamente
     }
-    LocalDate vencimento = dataOpcional(no.path("vencimento").asText(null));
-    LocalDate mesReferencia = dataOpcional(no.path("mesReferencia").asText(null));
+    LocalDate vencimento = dataOpcional(no.path("vencimento").asString(null));
+    LocalDate mesReferencia = dataOpcional(no.path("mesReferencia").asString(null));
     return new FaturaExtraida(total, vencimento, mesReferencia);
   }
 

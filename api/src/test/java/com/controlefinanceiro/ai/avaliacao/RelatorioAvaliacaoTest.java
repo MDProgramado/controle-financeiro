@@ -3,11 +3,11 @@ package com.controlefinanceiro.ai.avaliacao;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.ai.AiResponse;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 class RelatorioAvaliacaoTest {
 

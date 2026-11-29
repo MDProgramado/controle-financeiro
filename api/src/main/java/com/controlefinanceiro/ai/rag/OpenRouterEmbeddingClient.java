@@ -3,8 +3,6 @@ package com.controlefinanceiro.ai.rag;
 import com.controlefinanceiro.ai.AiClient;
 import com.controlefinanceiro.ai.OpenRouterHttp;
 import com.controlefinanceiro.ai.UsoIa;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
@@ -18,11 +16,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class OpenRouterEmbeddingClient implements EmbeddingClient {
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   private final RestClient restClient;
   private final String modelo;
@@ -139,7 +139,7 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
           modelo,
           usage.path("prompt_tokens").asLong(0),
           0,
-          custo.isNumber() || custo.isTextual() ? new BigDecimal(custo.asText()) : BigDecimal.ZERO,
+          custo.isNumber() || custo.isString() ? new BigDecimal(custo.asString()) : BigDecimal.ZERO,
           1);
     } catch (Exception e) {
       return UsoIa.falha(OP_EMBEDDING, modelo);
@@ -160,7 +160,8 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
       JsonNode erro = raiz.get("error");
       if (erro != null && !erro.isNull()) {
         throw new IllegalStateException(
-            "Serviço de embeddings retornou erro: " + erro.path("message").asText("desconhecido"));
+            "Serviço de embeddings retornou erro: "
+                + erro.path("message").asString("desconhecido"));
       }
       JsonNode data = raiz.path("data");
       if (!data.isArray() || data.size() != esperado) {

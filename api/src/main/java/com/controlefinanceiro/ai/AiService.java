@@ -5,8 +5,6 @@ import com.controlefinanceiro.ai.tools.FerramentaChamadaParser;
 import com.controlefinanceiro.ai.tools.FerramentaRegistry;
 import com.controlefinanceiro.ai.tools.ResultadoFerramenta;
 import com.controlefinanceiro.common.UsuarioContext;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -16,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Serviço de IA (fase 4 — OpenRouter + Gemma 4).
@@ -38,7 +38,7 @@ public class AiService {
   private final long chatDeadlineMs;
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   private final AiClient aiClient;
   private final AiMemoryStore memoryStore;
@@ -239,7 +239,7 @@ public class AiService {
               "user",
               "content",
               SanitizadorPrompt.envolver(SanitizadorPrompt.TAG_FERRAMENTA, payload)));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       comResultado.add(
           Map.of(
               "role",
