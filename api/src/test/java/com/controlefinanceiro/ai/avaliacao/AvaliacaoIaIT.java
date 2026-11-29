@@ -236,14 +236,25 @@ class AvaliacaoIaIT {
     // Fase 6: resumo em dados e, fora do legado, o comparativo com a baseline gravada em docs/.
     ResumoAvaliacao resumo = ResumoAvaliacao.de(contexto, resultados);
     Files.writeString(RESUMO, resumo.paraJson(), StandardCharsets.UTF_8);
+    if (!resumo.problemasDeValidade().isEmpty()) {
+      System.out.println(
+          "[avaliacao] RODADA INVÁLIDA (não use como baseline nem para comparar): "
+              + resumo.problemasDeValidade());
+    }
     if (!"legado".equals(motor.nome()) && Files.exists(BASELINE)) {
       ComparadorAvaliacao.Comparacao comparacao =
           ComparadorAvaliacao.comparar(
               ResumoAvaliacao.deJson(Files.readString(BASELINE, StandardCharsets.UTF_8)), resumo);
       Files.writeString(COMPARATIVO, comparacao.markdown(), StandardCharsets.UTF_8);
-      System.out.println(
-          "[avaliacao] critério de troca "
-              + (comparacao.aprovado() ? "ATINGIDO" : "NÃO ATINGIDO: " + comparacao.motivos()));
+      String veredito;
+      if (comparacao.invalida()) {
+        veredito = "comparação INVÁLIDA, critério não avaliado: " + comparacao.motivos();
+      } else if (comparacao.aprovado()) {
+        veredito = "critério de troca ATINGIDO";
+      } else {
+        veredito = "critério de troca NÃO ATINGIDO: " + comparacao.motivos();
+      }
+      System.out.println("[avaliacao] " + veredito);
     }
 
     assertThat(resultados).hasSize(casos.size());

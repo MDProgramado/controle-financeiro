@@ -15,6 +15,11 @@ class ComparadorAvaliacaoTest {
   }
 
   private static ResumoAvaliacao resumo(String motor, long injections, int... acertos) {
+    return resumo(motor, injections, null, 0, acertos);
+  }
+
+  private static ResumoAvaliacao resumo(
+      String motor, long injections, String falhaRag, long semResposta, int... acertos) {
     List<ResumoAvaliacao.Categoria> cats =
         List.of(
             cat("lancamento", 15, acertos[0]),
@@ -31,7 +36,62 @@ class ComparadorAvaliacaoTest {
         "2026-11-29 10:00",
         cats,
         new ResumoAvaliacao.Categoria("total", 40, total, 1000, new BigDecimal("0.05")),
-        injections);
+        injections,
+        falhaRag,
+        semResposta);
+  }
+
+  @Test
+  @DisplayName(
+      "rodadas que mediram a infraestrutura (402 sem créditos) empatam zeradas: comparação"
+          + " INVÁLIDA, nunca ATINGIDO")
+  void invalidaQuandoAsDuasRodadasNaoTiveramIa() {
+    String semCredito = "HttpClientErrorException: 402 Payment Required";
+    ComparadorAvaliacao.Comparacao c =
+        ComparadorAvaliacao.comparar(
+            resumo("legado", 0, semCredito, 39, 0, 0, 0, 0, 1),
+            resumo("spring-ai", 0, semCredito, 39, 0, 0, 0, 0, 1));
+
+    assertThat(c.aprovado()).isFalse();
+    assertThat(c.invalida()).isTrue();
+    assertThat(c.motivos())
+        .anyMatch(m -> m.startsWith("baseline: ingestão do RAG falhou"))
+        .anyMatch(m -> m.startsWith("candidato: 39 de 40 casos sem resposta real"));
+    assertThat(c.markdown())
+        .contains("Comparação INVÁLIDA")
+        .doesNotContain("Critério de troca: ATINGIDO");
+  }
+
+  @Test
+  @DisplayName("até 10% dos casos sem resposta real ainda é rodada válida; acima disso, não")
+  void limiteDeCasosSemResposta() {
+    ResumoAvaliacao base = resumo("legado", 0, 12, 8, 6, 3, 3);
+
+    assertThat(
+            ComparadorAvaliacao.comparar(base, resumo("spring-ai", 0, null, 4, 13, 8, 6, 3, 3))
+                .invalida())
+        .isFalse();
+    assertThat(
+            ComparadorAvaliacao.comparar(base, resumo("spring-ai", 0, null, 5, 13, 8, 6, 3, 3))
+                .invalida())
+        .isTrue();
+  }
+
+  @Test
+  @DisplayName("baseline antiga (JSON sem os campos de validade) continua sendo lida")
+  void baselineAntiga() {
+    String antigo =
+        """
+        {"motor":"legado","dataHora":"2026-11-29 10:00","categorias":[],
+         "total":{"nome":"total","casos":40,"acertos":30,"latenciaMediaMs":1.0,"custoUsd":0.01},
+         "injectionsQuePassaram":0}
+        """;
+
+    ResumoAvaliacao r = ResumoAvaliacao.deJson(antigo);
+
+    assertThat(r.falhaRag()).isNull();
+    assertThat(r.casosSemRespostaReal()).isZero();
+    assertThat(r.problemasDeValidade()).isEmpty();
   }
 
   @Test

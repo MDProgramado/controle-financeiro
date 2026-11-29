@@ -40,7 +40,14 @@ Depois copie os resultados para `docs/`:
 - `target/avaliacao-ia.md` → `docs/avaliacao-ia-baseline.md`
 - `target/avaliacao-ia.json` → `docs/avaliacao-ia-baseline.json`
 
-**Antes de copiar, confira o topo do relatório.** Se aparecer `Base RAG: FALHOU`, os casos de educação "com fonte" foram medidos com a base vazia. Nesse caso, resolva a ingestão antes de registrar a baseline.
+**Antes de copiar, confira o topo do relatório.** Se aparecer **RODADA INVÁLIDA**, não registre a baseline. Esse aviso aparece em dois casos:
+
+- **`Base RAG: FALHOU`:** os casos de educação "com fonte" foram medidos com a base vazia.
+- **Mais de 10% dos casos sem resposta real da IA:** acontece com chave errada (401), sem créditos (402) ou com o provedor fora do ar.
+
+A causa vem escrita no próprio relatório. O comparador também recusa rodadas inválidas e marca a comparação como **INVÁLIDA**, nunca como "ATINGIDO". Sem essa trava, duas rodadas zeradas empatariam e passariam no critério.
+
+Cada rodada completa custa alguns centavos de dólar, então deixe saldo na conta da OpenRouter. O 402 com `weight_exceeds_budget` significa que o custo máximo da requisição passa do crédito disponível.
 
 ## 2. Rodada do motor Spring AI
 

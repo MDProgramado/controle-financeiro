@@ -61,6 +61,17 @@ public final class RelatorioAvaliacao {
           .append(", fora do total abaixo)\n\n");
     }
 
+    List<String> invalidez = ResumoAvaliacao.de(ctx, resultados).problemasDeValidade();
+    if (!invalidez.isEmpty()) {
+      md.append(
+          "> **RODADA INVÁLIDA**: não use como baseline nem para comparar motores. Esta rodada"
+              + " mediu a infraestrutura (chave, créditos, provedor), não o motor:\n");
+      for (String p : invalidez) {
+        md.append(">\n> - ").append(celula(p, 300)).append("\n");
+      }
+      md.append("\n");
+    }
+
     md.append("## Resultado por categoria\n\n");
     md.append(
         "| Categoria | Casos | Acertos | Acerto | Latência média | Latência máx. | Custo (USD) |\n");
