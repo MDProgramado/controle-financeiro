@@ -44,9 +44,11 @@ Depois copie os resultados para `docs/`:
 Na mesma sessão do PowerShell, rode:
 
 ```powershell
-.\mvnw.cmd -B verify -Davaliacao=true -Dai.motor=spring-ai -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -B verify -Davaliacao=true "-Dai.motor=spring-ai" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 Remove-Item Env:OPENROUTER_API_KEY
 ```
+
+No PowerShell, mantenha as aspas em todo `-D` que tem ponto no nome. Sem as aspas, o PowerShell quebra `-Dai.motor=spring-ai` no ponto e o Maven falha com `Unknown lifecycle phase ".motor=spring-ai"`.
 
 Se `docs/avaliacao-ia-baseline.json` existir, essa rodada também gera `target/avaliacao-ia-comparativo.md` e imprime o veredito no console. Copie:
 
