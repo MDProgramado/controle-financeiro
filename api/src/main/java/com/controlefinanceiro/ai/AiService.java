@@ -5,8 +5,6 @@ import com.controlefinanceiro.ai.tools.FerramentaChamadaParser;
 import com.controlefinanceiro.ai.tools.FerramentaRegistry;
 import com.controlefinanceiro.ai.tools.ResultadoFerramenta;
 import com.controlefinanceiro.common.UsuarioContext;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -16,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Serviço de IA (fase 4 — OpenRouter + Gemma 4).
@@ -38,7 +38,7 @@ public class AiService {
   private final long chatDeadlineMs;
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   private final AiClient aiClient;
   private final AiMemoryStore memoryStore;
@@ -239,7 +239,7 @@ public class AiService {
               "user",
               "content",
               SanitizadorPrompt.envolver(SanitizadorPrompt.TAG_FERRAMENTA, payload)));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       comResultado.add(
           Map.of(
               "role",
@@ -425,7 +425,7 @@ public class AiService {
       if (l.startsWith("LANCAMENTO|")) {
         modo = null;
         AiResponse.AiPropostaLancamento p = parseLancamento(l);
-        if (p != null && !contemProposta(propostas, p)) {
+        if (p != null && !RespostasIa.contemProposta(propostas, p)) {
           propostas.add(p);
         }
       } else if (l.startsWith("CONSULTA|")) {
@@ -459,7 +459,7 @@ public class AiService {
     }
 
     if (!propostas.isEmpty()) {
-      return montarRespostaLancamento(propostas);
+      return RespostasIa.montarRespostaLancamento(propostas);
     }
     if (consultaCorpo != null) {
       return new AiResponse(
@@ -526,60 +526,6 @@ public class AiService {
     return String.join("\n", linhas);
   }
 
-  /**
-   * Remove propostas duplicadas: o modelo às vezes repete a mesma linha LANCAMENTO (por exemplo ao
-   * repetir o exemplo do prompt). Duas propostas são iguais quando tipo, valor, data e categoria
-   * sugerida coincidem.
-   */
-  private boolean contemProposta(
-      List<AiResponse.AiPropostaLancamento> propostas, AiResponse.AiPropostaLancamento candidata) {
-    for (AiResponse.AiPropostaLancamento p : propostas) {
-      if (p.tipo().equals(candidata.tipo())
-          && p.valor().compareTo(candidata.valor()) == 0
-          && p.data().equals(candidata.data())
-          && java.util.Objects.equals(p.categoriaSugerida(), candidata.categoriaSugerida())
-          && java.util.Objects.equals(p.descricao(), candidata.descricao())) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private BigDecimal parseValor(String bruto) {
-    if (bruto == null) return null;
-    String s = bruto.trim();
-    if (s.isEmpty()) return null;
-    s = s.replace("R$", "").replace("\u00A0", "").replace(" ", "");
-    boolean temVirgula = s.indexOf(',') >= 0;
-    boolean temPonto = s.indexOf('.') >= 0;
-    if (temVirgula && temPonto) {
-      if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
-        s = s.replace(".", "").replace(",", ".");
-      } else {
-        s = s.replace(",", "");
-      }
-    } else if (temVirgula) {
-      String[] partes = s.split(",");
-      if (partes.length == 2 && partes[1].length() <= 2) {
-        s = s.replace(".", "").replace(",", ".");
-      } else {
-        s = s.replace(",", "");
-      }
-    } else if (temPonto) {
-      String[] partes = s.split("\\.");
-      if (!(partes.length == 2 && partes[1].length() <= 2)) {
-        s = s.replace(".", "");
-      }
-    }
-    s = s.replaceAll("[^0-9\\.-]", "");
-    if (s.isEmpty() || "-".equals(s) || ".".equals(s)) return null;
-    try {
-      return new BigDecimal(s).setScale(2, RoundingMode.HALF_EVEN);
-    } catch (NumberFormatException e) {
-      return null;
-    }
-  }
-
   private AiResponse.AiPropostaLancamento parseLancamento(String linha) {
     String[] partes = linha.split("\\|", -1);
     if (partes.length < 4) {
@@ -591,7 +537,7 @@ public class AiService {
       return null;
     }
 
-    BigDecimal valor = parseValor(partes[2]);
+    BigDecimal valor = RespostasIa.parseValor(partes[2]);
     if (valor == null || valor.signum() <= 0) {
       return null;
     }
@@ -613,48 +559,6 @@ public class AiService {
 
     return new AiResponse.AiPropostaLancamento(
         tipo, valor, data, null, categoriaSugerida, descricao);
-  }
-
-  private AiResponse montarRespostaLancamento(List<AiResponse.AiPropostaLancamento> propostas) {
-    AiResponse.AiPropostaLancamento primeira = propostas.get(0);
-    String resumo;
-
-    if (propostas.size() == 1) {
-      resumo =
-          String.format(
-              "Entendi este lançamento: %s de %s em %s.%s",
-              primeira.tipo().equals("ENTRADA") ? "Entrada" : "Saída",
-              formatarMoeda(primeira.valor()),
-              primeira.data(),
-              primeira.categoriaSugerida() != null
-                  ? " Categoria sugerida: " + primeira.categoriaSugerida()
-                  : "");
-    } else {
-      StringBuilder sb = new StringBuilder();
-      sb.append("Entendi ").append(propostas.size()).append(" lançamentos:");
-      for (AiResponse.AiPropostaLancamento p : propostas) {
-        String nome =
-            p.categoriaSugerida() != null
-                ? p.categoriaSugerida()
-                : (p.descricao() != null ? p.descricao() : "sem categoria");
-        sb.append(
-            String.format(
-                " %s %s (%s);",
-                p.tipo().equals("ENTRADA") ? "Entrada" : "Saída", formatarMoeda(p.valor()), nome));
-      }
-      resumo = sb.toString();
-    }
-
-    return new AiResponse("lancamento", resumo, List.of(), primeira, propostas, List.of());
-  }
-
-  /** Formata o valor no padrão brasileiro (R$ 1.234,56) a partir do BigDecimal (R1). */
-  private String formatarMoeda(BigDecimal valor) {
-    java.text.DecimalFormat formato =
-        new java.text.DecimalFormat(
-            "#,##0.00",
-            java.text.DecimalFormatSymbols.getInstance(java.util.Locale.forLanguageTag("pt-BR")));
-    return "R$ " + formato.format(valor);
   }
 
   private AiResponse interpretarEsclarecimento(String t) {
@@ -683,28 +587,16 @@ public class AiService {
     if (e instanceof com.controlefinanceiro.common.ServicoIaIndisponivelException) {
       LOG.warn(
           "IA indisponível para o chat: {}", com.controlefinanceiro.common.LogRedacao.mensagem(e));
-      return new AiResponse(
-          "esclarecimento",
-          "Não foi possível falar com o serviço de IA agora. Tente novamente em instantes.",
-          List.of(),
-          null,
-          List.of(),
-          List.of("Tentar novamente", "Falar com atendente"));
+      return RespostasIa.indisponivel();
     }
     // Sem stack trace: a mensagem da exceção pode ecoar o prompt ou a resposta da IA.
     LOG.error("Erro inesperado no chat de IA: {}", e.getClass().getSimpleName());
-    return new AiResponse(
-        "esclarecimento",
-        "Ocorreu um erro interno. Tente novamente em instantes.",
-        List.of(),
-        null,
-        List.of(),
-        List.of("Tentar novamente", "Falar com atendente"));
+    return RespostasIa.erroInterno();
   }
 
   /** Converte texto em BigDecimal com escala 2 e HALF_EVEN (R1 — sem double/float). */
   private BigDecimal parseValorObrigatorio(String s) {
-    BigDecimal valor = parseValor(s);
+    BigDecimal valor = RespostasIa.parseValor(s);
     return valor == null ? ZERO : valor;
   }
 

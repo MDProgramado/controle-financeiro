@@ -1,7 +1,7 @@
 package com.controlefinanceiro.whatsapp;
 
 import com.controlefinanceiro.ai.AiResponse;
-import com.controlefinanceiro.ai.AiService;
+import com.controlefinanceiro.ai.motor.MotorIa;
 import com.controlefinanceiro.categoria.CategoriaService;
 import com.controlefinanceiro.common.LogRedacao;
 import com.controlefinanceiro.common.NaoAutorizadoException;
@@ -27,9 +27,9 @@ import org.springframework.stereotype.Service;
  * Núcleo do webhook do WhatsApp. Chama os mesmos services dos controllers REST (LancamentoService,
  * CategoriaService, DashboardService) — não há lógica de negócio nova.
  *
- * <p>Fluxo: valida assinatura → idempotência → busca telefone → interpreta com AiService →
- * lançamento cria pendência + botões (não grava) → confirmação chama LancamentoService → consulta
- * chama DashboardService → registra message_id.
+ * <p>Fluxo: valida assinatura → idempotência → busca telefone → interpreta com o motor de IA ativo
+ * (MotorIa) → lançamento cria pendência + botões (não grava) → confirmação chama LancamentoService
+ * → consulta chama DashboardService → registra message_id.
  */
 @Service
 public class WhatsappWebhookService {
@@ -41,7 +41,10 @@ public class WhatsappWebhookService {
   private final WhatsappMensagemProcessadaRepository mensagemRepository;
   private final WhatsappConfirmacaoPendenteRepository confirmacaoRepository;
   private final WhatsappEnvioService envioService;
-  private final AiService aiService;
+
+  /** Motor de IA ativo (ai.motor): legado ou spring-ai, mesmo contrato AiResponse. */
+  private final MotorIa motor;
+
   private final LancamentoService lancamentoService;
   private final CategoriaService categoriaService;
   private final DashboardService dashboardService;
@@ -52,7 +55,7 @@ public class WhatsappWebhookService {
       WhatsappMensagemProcessadaRepository mensagemRepository,
       WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
       WhatsappEnvioService envioService,
-      AiService aiService,
+      MotorIa motor,
       LancamentoService lancamentoService,
       CategoriaService categoriaService,
       DashboardService dashboardService,
@@ -61,7 +64,7 @@ public class WhatsappWebhookService {
     this.mensagemRepository = mensagemRepository;
     this.confirmacaoRepository = confirmacaoRepository;
     this.envioService = envioService;
-    this.aiService = aiService;
+    this.motor = motor;
     this.lancamentoService = lancamentoService;
     this.categoriaService = categoriaService;
     this.dashboardService = dashboardService;
@@ -192,7 +195,7 @@ public class WhatsappWebhookService {
 
     try {
       AiResponse resposta =
-          aiService.processar(from, empresaId.toString(), usuarioId.toString(), texto);
+          motor.responder(from, empresaId.toString(), usuarioId.toString(), texto);
 
       switch (resposta.intent()) {
         case "lancamento" ->
@@ -506,9 +509,8 @@ public class WhatsappWebhookService {
 
   private Map<String, Object> parseJson(String json) {
     try {
-      return new com.fasterxml.jackson.databind.ObjectMapper()
-          .readValue(
-              json, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+      return new tools.jackson.databind.ObjectMapper()
+          .readValue(json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
     } catch (Exception e) {
       throw new RuntimeException(e);
     }
@@ -516,7 +518,7 @@ public class WhatsappWebhookService {
 
   private String toJson(Map<String, Object> map) {
     try {
-      return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(map);
+      return new tools.jackson.databind.ObjectMapper().writeValueAsString(map);
     } catch (Exception e) {
       throw new RuntimeException(e);
     }

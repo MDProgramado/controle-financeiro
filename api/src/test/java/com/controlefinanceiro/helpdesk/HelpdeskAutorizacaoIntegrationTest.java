@@ -2,8 +2,6 @@ package com.controlefinanceiro.helpdesk;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,8 +10,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -24,18 +23,21 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("it")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class HelpdeskAutorizacaoIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final String SENHA = "fixture-somente-testes-it";
   private static final String SUFOXO = UUID.randomUUID().toString().substring(0, 8);
@@ -130,7 +132,7 @@ class HelpdeskAutorizacaoIntegrationTest {
                 tokenUser));
     long ticketId = criado.get("id").asLong();
 
-    assertThat(criado.get("status").asText()).isEqualTo("ABERTO");
+    assertThat(criado.get("status").asString()).isEqualTo("ABERTO");
     assertThat(json(get("/api/helpdesk/tickets", tokenUser)).get("tickets")).hasSize(1);
     assertThat(json(get("/api/helpdesk/tickets/" + ticketId, tokenUser)).get("id").asLong())
         .isEqualTo(ticketId);
@@ -141,8 +143,8 @@ class HelpdeskAutorizacaoIntegrationTest {
                 "/api/helpdesk/tickets/" + ticketId + "/mensagens",
                 "{\"conteudo\":\"Mais detalhes\"}",
                 tokenUser));
-    assertThat(resposta.get("origem").asText()).isEqualTo("USER");
-    assertThat(resposta.get("conteudo").asText()).isEqualTo("Mais detalhes");
+    assertThat(resposta.get("origem").asString()).isEqualTo("USER");
+    assertThat(resposta.get("conteudo").asString()).isEqualTo("Mais detalhes");
   }
 
   @Test
@@ -162,7 +164,7 @@ class HelpdeskAutorizacaoIntegrationTest {
                 "/api/admin/helpdesk/tickets/" + ticketId + "/mensagens",
                 "{\"conteudo\":\"Estamos analisando\"}",
                 tokenAdmin));
-    assertThat(resposta.get("origem").asText()).isEqualTo("ADMIN");
+    assertThat(resposta.get("origem").asString()).isEqualTo("ADMIN");
 
     JsonNode alterado =
         json(
@@ -170,7 +172,7 @@ class HelpdeskAutorizacaoIntegrationTest {
                 "/api/admin/helpdesk/tickets/" + ticketId + "/status",
                 "{\"status\":\"EM_ANDAMENTO\"}",
                 tokenAdmin));
-    assertThat(alterado.get("status").asText()).isEqualTo("EM_ANDAMENTO");
+    assertThat(alterado.get("status").asString()).isEqualTo("EM_ANDAMENTO");
   }
 
   private ResponseEntity<String> get(String path, String token) {
@@ -211,7 +213,7 @@ class HelpdeskAutorizacaoIntegrationTest {
     ResponseEntity<String> resposta =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
-    return mapper.readTree(resposta.getBody()).get("token").asText();
+    return mapper.readTree(resposta.getBody()).get("token").asString();
   }
 
   private Long criarEmpresa(String nome) {

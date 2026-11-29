@@ -3,14 +3,13 @@ package com.controlefinanceiro;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.lancamento.LancamentoLoteRequest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -19,9 +18,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração de lote tudo-ou-nada (LOT-01, LOT-02) com PostgreSQL real e Flyway completo
@@ -29,11 +30,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * acima de 500 linhas rejeitado com 400.
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LancamentoLoteIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture óbvio de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -129,7 +131,7 @@ class LancamentoLoteIntegrationTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 
     JsonNode body = mapper.readTree(response.getBody());
-    String detalhe = body.get("detail").asText();
+    String detalhe = body.get("detail").asString();
     assertThat(detalhe).contains("1"); // índice da linha inválida (base 0)
 
     // Rollback total: nenhuma linha persistida
@@ -188,6 +190,6 @@ class LancamentoLoteIntegrationTest {
     String corpo = "{\"email\":\"%s\",\"senha\":\"%s\"}".formatted(email, senha);
     ResponseEntity<String> response =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
-    return mapper.readTree(response.getBody()).get("token").asText();
+    return mapper.readTree(response.getBody()).get("token").asString();
   }
 }

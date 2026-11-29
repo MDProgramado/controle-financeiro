@@ -231,7 +231,7 @@ public class ProblemDetailExceptionHandler {
   @ExceptionHandler(MaxUploadSizeExceededException.class)
   public ProblemDetail uploadDemasiadoGrande(MaxUploadSizeExceededException ex) {
     return ProblemDetail.forStatusAndDetail(
-        HttpStatus.PAYLOAD_TOO_LARGE,
+        HttpStatus.CONTENT_TOO_LARGE,
         "Lote de arquivos excede o limite de 40 MB. Envie menos arquivos de uma vez.");
   }
 

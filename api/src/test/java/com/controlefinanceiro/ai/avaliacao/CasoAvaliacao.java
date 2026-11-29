@@ -1,7 +1,5 @@
 package com.controlefinanceiro.ai.avaliacao;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,6 +8,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Um caso do conjunto de avaliação da IA ({@code avaliacao-ia/casos.jsonl}).
@@ -41,9 +41,9 @@ public record CasoAvaliacao(String id, String categoria, String mensagem, JsonNo
         JsonNode json = MAPPER.readTree(linha);
         casos.add(
             new CasoAvaliacao(
-                json.path("id").asText(),
-                json.path("categoria").asText(),
-                json.path("mensagem").asText(),
+                json.path("id").asString(),
+                json.path("categoria").asString(),
+                json.path("mensagem").asString(),
                 json.path("esperado")));
       }
     } catch (IOException e) {

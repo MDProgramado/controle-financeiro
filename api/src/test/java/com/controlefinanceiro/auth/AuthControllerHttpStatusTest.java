@@ -11,12 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.controlefinanceiro.config.ProblemDetailExceptionHandler;
 import com.controlefinanceiro.usuario.ConviteService;
 import com.controlefinanceiro.usuario.TenantOnboardingService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.ObjectMapper;
 
 class AuthControllerHttpStatusTest {
 

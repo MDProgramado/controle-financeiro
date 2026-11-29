@@ -8,18 +8,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.controlefinanceiro.usuario.ConviteResponse;
 import com.controlefinanceiro.usuario.ConviteService;
 import com.controlefinanceiro.usuario.TenantOnboardingService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
@@ -27,7 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AuthPublicoIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   @Autowired private MockMvc mvc;
   @Autowired private ObjectMapper objectMapper;
@@ -80,7 +80,7 @@ class AuthPublicoIntegrationTest {
                     .getResponse()
                     .getContentAsString())
             .get("token")
-            .asText();
+            .asString();
 
     ConviteResponse convite =
         conviteService.criar(empresaId, "convidado@teste.com", "USER", "adminconvite@teste.com");
@@ -100,7 +100,7 @@ class AuthPublicoIntegrationTest {
                     .getResponse()
                     .getContentAsString())
             .get("token")
-            .asText();
+            .asString();
 
     mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
@@ -135,7 +135,7 @@ class AuthPublicoIntegrationTest {
                     .getResponse()
                     .getContentAsString())
             .get("token")
-            .asText();
+            .asString();
 
     mvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + token))
         .andExpect(status().isForbidden());

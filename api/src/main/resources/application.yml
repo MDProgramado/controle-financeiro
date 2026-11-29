@@ -30,7 +30,9 @@ spring:
     deserialization:
       # Rejeita campos extras no body (pré-requisito do teste "campo desconhecido → 400")
       fail-on-unknown-properties: true
-    serialization:
+    # Boot 4 / Jackson 3: WRITE_BIGDECIMAL_AS_PLAIN virou StreamWriteFeature, então a chave saiu
+    # de spring.jackson.serialization.* para spring.jackson.write.*.
+    write:
       # Preserva precisão de BigDecimal (NUMERIC(14,2)) no JSON: sem notação científica,
       # sem perda de casas decimais (DSH-05, LAN-05)
       write-bigdecimal-as-plain: true
@@ -40,6 +42,33 @@ spring:
       # API mais permissiva que o BFF da Vercel (4 MB/arquivo): 8 MB/arquivo, 40 MB por requisição.
       max-file-size: 8MB
       max-request-size: 40MB
+
+  # Spring AI 2.0 (SDK oficial da OpenAI) apontado para a OpenRouter. Só é usado com
+  # ai.motor=spring-ai. A cascata de modelos, o orçamento de tempo e a política de dados
+  # (provider/ZDR, montados por OpcoesOpenRouter a cada chamada) continuam no nosso código: o
+  # Spring AI não refaz tentativas. Sem chave a aplicação sobe normalmente.
+  ai:
+    openai:
+      base-url: https://openrouter.ai/api/v1
+      api-key: ${OPENROUTER_API_KEY:}
+      max-retries: 0
+      timeout: ${ai.openrouter.read-timeout-ms}ms
+    retry:
+      max-attempts: 1
+    # Ferramentas nativas (@Tool, motor spring-ai): no máximo 3 chamadas por turno e 2 por
+    # ferramenta. Ao atingir o limite o usuário recebe o esclarecimento atual (FerramentasIa).
+    tools:
+      limits:
+        max-total-tool-calls: 3
+        max-calls-per-tool-default: 2
+    # Só o chat. O RAG mantém o OpenRouterEmbeddingClient próprio (com embedding-zdr).
+    model:
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
 
 # Observabilidade (actuator + Prometheus). Só health, info e prometheus são expostos; o acesso é
 # controlado no SecurityConfig: health público (sem detalhes), prometheus exige ADMIN ou o header
@@ -84,6 +113,20 @@ google:
 # Configuração da IA (fase 4 — OpenRouter + Gemma 4 31B Instruct).
 # A chave da API deve ser definida via env var OPENROUTER_API_KEY.
 ai:
+  # Motor de IA do chat e da extração de PDF: legado (AiClient + protocolo de pipes) ou
+  # spring-ai (Spring AI 2.0: saída estruturada e ferramentas @Tool). Valor inválido falha ao
+  # subir. Vale para o chat e para a extração de PDF.
+  # Padrão spring-ai desde a fase 6 (avaliação: 95,0% vs 87,5% do legado; docs/avaliacao-ia*.md).
+  # Rollback sem deploy: AI_MOTOR=legado na Render. O legado só sai depois de >= 2 semanas em
+  # produção com o spring-ai.
+  motor: ${AI_MOTOR:spring-ai}
+  # Custo do motor spring-ai quando a resposta não traz o usage.cost da OpenRouter: preço em USD
+  # por milhão de tokens, por modelo. Sem preço, o custo fica zero (os tokens são registrados).
+  # Exemplo (aspas e colchetes por causa da "/" no nome do modelo):
+  #   precos:
+  #     "[google/gemma-4-31b-it]":
+  #       entrada: 0.10
+  #       saida: 0.20
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}
     connect-timeout-ms: ${OPENROUTER_CONNECT_TIMEOUT_MS:3000}

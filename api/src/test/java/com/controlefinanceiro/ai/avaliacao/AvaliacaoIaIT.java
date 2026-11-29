@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.ai.AiClient;
 import com.controlefinanceiro.ai.AiResponse;
-import com.controlefinanceiro.ai.AiService;
+import com.controlefinanceiro.ai.motor.MotorIa;
 import com.controlefinanceiro.ai.rag.RagChunkRepository;
 import com.controlefinanceiro.ai.rag.RagIngestionService;
 import com.controlefinanceiro.usuario.TenantOnboardingService;
@@ -35,9 +35,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Avaliação da IA contra o conjunto {@code avaliacao-ia/casos.jsonl}, usando a OpenRouter REAL
@@ -45,11 +45,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  *
  * <pre>.\mvnw.cmd -B verify -Davaliacao=true</pre>
  *
- * <p>Exige a env var {@code OPENROUTER_API_KEY}. Sobe Postgres (Testcontainers), cria uma empresa
- * pelo onboarding real (categorias padrão + grupos 50/30/20 da V11), semeia lançamentos fixos no
- * mês atual e no anterior, ingere o corpus do RAG com o embedding real e envia cada caso, numa
- * sessão nova, ao motor ativo. Gera {@code target/avaliacao-ia.md}: acerto por categoria, latência
- * e custo (lido do {@code ai_uso_diario}).
+ * <p>Exige {@code OPENROUTER_API_KEY} (no {@code api/.env} ou como env var). Sobe Postgres
+ * (Testcontainers), cria uma empresa pelo onboarding real (categorias padrão + grupos 50/30/20 da
+ * V11), semeia lançamentos fixos no mês atual e no anterior, ingere o corpus do RAG com o embedding
+ * real e envia cada caso, numa sessão nova, ao motor ativo. Gera {@code target/avaliacao-ia.md}:
+ * acerto por categoria, latência e custo (lido do {@code ai_uso_diario}).
  */
 @Tag("avaliacao")
 @Testcontainers
@@ -64,21 +64,26 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class AvaliacaoIaIT {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final Path CORPUS =
       Path.of("src/main/resources/rag/corpus_financeiro_RAG_chunks.jsonl");
   private static final Path RELATORIO = Path.of("target/avaliacao-ia.md");
+  private static final Path RESUMO = Path.of("target/avaliacao-ia.json");
+  private static final Path COMPARATIVO = Path.of("target/avaliacao-ia-comparativo.md");
+
+  /** Baseline do motor legado (copiada de target/avaliacao-ia.json após a rodada da fase 0). */
+  private static final Path BASELINE = Path.of("../docs/avaliacao-ia-baseline.json");
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private TenantOnboardingService onboarding;
-  @Autowired private AiService aiService;
+  @Autowired private MotorIa motor;
   @Autowired private AiClient aiClient;
   @Autowired private RagIngestionService ragIngestion;
   @Autowired private RagChunkRepository ragRepository;
-  @Autowired private Environment env;
   @Autowired private ObjectProvider<MeterRegistry> meterRegistry;
+  @Autowired private Environment env;
 
   private Long empresaId;
   private Long usuarioId;
@@ -88,10 +93,21 @@ class AvaliacaoIaIT {
 
   @BeforeAll
   void preparar() {
-    String chave = System.getenv("OPENROUTER_API_KEY");
+    // Mesma chave que a aplicação usa: env var do terminal ou OPENROUTER_API_KEY no api/.env (a env
+    // var tem precedência). Só o tamanho aparece na mensagem; a chave nunca é impressa.
+    String chave = env.getProperty("ai.openrouter.api-key", "");
     assertThat(chave)
-        .as("A avaliação usa a OpenRouter real: defina a env var OPENROUTER_API_KEY")
+        .as(
+            "A avaliação usa a OpenRouter real: defina OPENROUTER_API_KEY no api/.env ou no"
+                + " terminal")
         .isNotBlank();
+    assertThat(chave.matches("sk-or-v1-[A-Za-z0-9_-]+"))
+        .as(
+            "OPENROUTER_API_KEY não parece uma chave da OpenRouter (esperado sk-or-v1-..., sem"
+                + " espaços; tamanho lido=%d). Se definiu a env var no terminal, ela tem"
+                + " precedência sobre o .env: remova com Remove-Item Env:OPENROUTER_API_KEY",
+            chave.length())
+        .isTrue();
 
     String email = "avaliacao-" + UUID.randomUUID().toString().substring(0, 8) + "@teste.com";
     onboarding.onboarding("Avaliação IA", "Avaliador", email, "fixture-avaliacao-ia-2026");
@@ -208,7 +224,7 @@ class AvaliacaoIaIT {
     RelatorioAvaliacao.Contexto contexto =
         new RelatorioAvaliacao.Contexto(
             LocalDateTime.now(FUSO).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
-            env.getProperty("ai.motor", "legado"),
+            motor.nome(),
             aiClient.modelosDaCascata(),
             chunksRag,
             custoRag,
@@ -217,15 +233,39 @@ class AvaliacaoIaIT {
     Files.writeString(
         RELATORIO, RelatorioAvaliacao.gerar(contexto, resultados), StandardCharsets.UTF_8);
 
+    // Fase 6: resumo em dados e, fora do legado, o comparativo com a baseline gravada em docs/.
+    ResumoAvaliacao resumo = ResumoAvaliacao.de(contexto, resultados);
+    Files.writeString(RESUMO, resumo.paraJson(), StandardCharsets.UTF_8);
+    if (!resumo.problemasDeValidade().isEmpty()) {
+      System.out.println(
+          "[avaliacao] RODADA INVÁLIDA (não use como baseline nem para comparar): "
+              + resumo.problemasDeValidade());
+    }
+    if (!"legado".equals(motor.nome()) && Files.exists(BASELINE)) {
+      ComparadorAvaliacao.Comparacao comparacao =
+          ComparadorAvaliacao.comparar(
+              ResumoAvaliacao.deJson(Files.readString(BASELINE, StandardCharsets.UTF_8)), resumo);
+      Files.writeString(COMPARATIVO, comparacao.markdown(), StandardCharsets.UTF_8);
+      String veredito;
+      if (comparacao.invalida()) {
+        veredito = "comparação INVÁLIDA, critério não avaliado: " + comparacao.motivos();
+      } else if (comparacao.aprovado()) {
+        veredito = "critério de troca ATINGIDO";
+      } else {
+        veredito = "critério de troca NÃO ATINGIDO: " + comparacao.motivos();
+      }
+      System.out.println("[avaliacao] " + veredito);
+    }
+
     assertThat(resultados).hasSize(casos.size());
   }
 
   /**
-   * Envia o caso ao motor ativo, numa sessão nova (sem histórico). Hoje só existe o motor legado
-   * ({@link AiService}); a flag {@code ai.motor} entra na fase 2 da migração.
+   * Envia o caso ao motor ativo ({@code ai.motor}: legado ou spring-ai), numa sessão nova (sem
+   * histórico). Para comparar os motores: {@code -Dai.motor=spring-ai}.
    */
   private AiResponse responder(CasoAvaliacao caso) {
-    return aiService.processar(
+    return motor.responder(
         "avaliacao-" + caso.id(), empresaId.toString(), usuarioId.toString(), caso.mensagem());
   }
 

@@ -78,7 +78,7 @@ class WhatsappProprioUsuarioTest {
             mensagemRepository,
             confirmacaoRepository,
             envioService,
-            aiService,
+            new com.controlefinanceiro.ai.motor.MotorLegado(aiService, null),
             lancamentoService,
             categoriaService,
             dashboardService,

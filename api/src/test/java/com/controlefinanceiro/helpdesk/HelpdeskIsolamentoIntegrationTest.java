@@ -2,8 +2,6 @@ package com.controlefinanceiro.helpdesk;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -12,8 +10,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -24,18 +23,21 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("it")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class HelpdeskIsolamentoIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final String SENHA = "fixture-somente-testes-it";
   private static final String SUFOXO = UUID.randomUUID().toString().substring(0, 8);
@@ -147,10 +149,10 @@ class HelpdeskIsolamentoIntegrationTest {
   void mensagensOrdenadasDaMaisAntigaParaAMaisNova() throws Exception {
     JsonNode detalhe = json(get("/api/helpdesk/tickets/" + ticketAUser, tokenUserA));
     assertThat(detalhe.get("mensagens")).hasSize(2);
-    assertThat(detalhe.get("mensagens").get(0).get("conteudo").asText())
+    assertThat(detalhe.get("mensagens").get(0).get("conteudo").asString())
         .isEqualTo("Mensagem antiga A");
-    assertThat(detalhe.get("mensagens").get(1).get("conteudo").asText()).isEqualTo("Resposta A");
-    assertThat(detalhe.get("mensagens").get(1).get("origem").asText()).isEqualTo("ADMIN");
+    assertThat(detalhe.get("mensagens").get(1).get("conteudo").asString()).isEqualTo("Resposta A");
+    assertThat(detalhe.get("mensagens").get(1).get("origem").asString()).isEqualTo("ADMIN");
 
     JsonNode detalheAdmin = json(get("/api/admin/helpdesk/tickets/" + ticketAUser, tokenAdminA));
     assertThat(detalheAdmin.get("mensagens")).hasSize(2);
@@ -181,7 +183,7 @@ class HelpdeskIsolamentoIntegrationTest {
     ResponseEntity<String> resposta =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
-    return mapper.readTree(resposta.getBody()).get("token").asText();
+    return mapper.readTree(resposta.getBody()).get("token").asString();
   }
 
   private Long criarEmpresa(String nome) {

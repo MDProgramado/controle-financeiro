@@ -261,6 +261,24 @@ class ImportacaoServiceTest {
   }
 
   @Test
+  @DisplayName("fase 5: com motor injetado (ai.motor), a extração passa pelo MotorIa")
+  void extracaoPassaPeloMotorAtivo() throws IOException {
+    com.controlefinanceiro.ai.motor.MotorIa motor =
+        org.mockito.Mockito.mock(com.controlefinanceiro.ai.motor.MotorIa.class);
+    when(motor.extrair(anyString(), anyList(), anyString(), any()))
+        .thenReturn(
+            new IaExtracaoService.ResultadoExtracao(
+                List.of(), null, "m/spring", false, List.of(), String.valueOf(EMPRESA_ID)));
+    service.setMotorIa(motor);
+    when(pdfTextoExtractor.extrair(any())).thenReturn("extrato pix transferência");
+
+    service.analisar(new MultipartFile[] {pdfValido("extrato.pdf")});
+
+    verify(motor).extrair(anyString(), anyList(), anyString(), any());
+    verify(iaExtracaoService, never()).extrair(anyString(), anyList(), anyString(), any());
+  }
+
+  @Test
   @DisplayName("staging não grava lancamento nem conta_a_pagar (D-02: confirmação é 05-05)")
   void analisarNaoGravaDefinitivo() throws IOException {
     when(pdfTextoExtractor.extrair(any())).thenReturn("extrato pix transferência");

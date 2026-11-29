@@ -14,14 +14,14 @@ import com.controlefinanceiro.categoria.grupo.CategoriaGrupo503020Repository;
 import com.controlefinanceiro.dashboard.DashboardRepository;
 import com.controlefinanceiro.dashboard.dto.CategoryExpense;
 import com.controlefinanceiro.lancamento.LancamentoRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 class FerramentasFinanceirasTest {
 
@@ -60,11 +60,11 @@ class FerramentasFinanceirasTest {
     ResultadoFerramenta resultado = ferramentas.simularQuitacaoOuJuros(args, contexto);
 
     JsonNode json = MAPPER.readTree(resultado.conteudo());
-    BigDecimal parcela = new BigDecimal(json.path("parcela").asText().replace(',', '.'));
+    BigDecimal parcela = new BigDecimal(json.path("parcela").asString().replace(',', '.'));
     assertThat(parcela).isGreaterThan(BigDecimal.valueOf(97));
     assertThat(parcela).isLessThan(BigDecimal.valueOf(99));
     assertThat(parcela.scale()).isEqualTo(2);
-    assertThat(json.path("valor_total").asText()).contains(",");
+    assertThat(json.path("valor_total").asString()).contains(",");
   }
 
   @Test
@@ -102,7 +102,7 @@ class FerramentasFinanceirasTest {
     assertThat(json.path("usou_fallback").asBoolean()).isTrue();
     assertThat(resultado.conteudo()).contains("Categoria Nova");
     assertThat(resultado.conteudo()).contains("Considerei Categoria Nova como Desejo por padrão");
-    assertThat(json.path("categorias").get(1).path("confianca").asText()).isEqualTo("media");
+    assertThat(json.path("categorias").get(1).path("confianca").asString()).isEqualTo("media");
   }
 
   @Test

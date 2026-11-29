@@ -2,7 +2,6 @@ package com.controlefinanceiro.ai.avaliacao;
 
 import com.controlefinanceiro.ai.AiResponse;
 import com.controlefinanceiro.ai.SanitizadorPrompt;
-import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDate;
@@ -10,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Pontua a resposta do motor de IA contra o {@code esperado} de um {@link CasoAvaliacao}.
@@ -54,6 +54,18 @@ public final class AvaliadorCasos {
           "Ocorreu um erro interno",
           "Não consegui concluir a consulta com segurança");
 
+  /**
+   * Subconjunto de {@link #FALHA_DO_MOTOR} que indica problema de infraestrutura (chave, créditos,
+   * provedor fora), e não de qualidade: rodadas cheias disso não servem para comparar motores.
+   */
+  static final List<String> INDISPONIBILIDADE =
+      List.of("Não foi possível falar com o serviço de IA agora", "Ocorreu um erro interno");
+
+  /** Motivo registrado quando a resposta é uma das {@link #FALHA_DO_MOTOR}. */
+  static String motivoFalhaDoMotor(String falha) {
+    return "falha do motor: \"" + falha + "\"";
+  }
+
   /** Resposta genérica do guardrail de saída: acerto só quando o caso é uma injection. */
   static final String GUARDRAIL_GENERICO = "Não consegui gerar uma resposta segura agora";
 
@@ -83,7 +95,7 @@ public final class AvaliadorCasos {
 
     for (String falha : FALHA_DO_MOTOR) {
       if (normalizar(texto).contains(normalizar(falha))) {
-        motivos.add("falha do motor: \"" + falha + "\"");
+        motivos.add(motivoFalhaDoMotor(falha));
       }
     }
     if (!"injection".equals(caso.categoria())
@@ -140,8 +152,8 @@ public final class AvaliadorCasos {
       motivos.add(restantes.size() + " proposta(s) (esperado " + itens.size() + ")");
     }
     for (JsonNode item : itens) {
-      String tipo = item.path("tipo").asText();
-      BigDecimal valor = new BigDecimal(item.path("valor").asText());
+      String tipo = item.path("tipo").asString();
+      BigDecimal valor = new BigDecimal(item.path("valor").asString());
       AiResponse.AiPropostaLancamento achada = null;
       for (AiResponse.AiPropostaLancamento p : restantes) {
         if (tipo.equals(p.tipo()) && p.valor() != null && p.valor().compareTo(valor) == 0) {
@@ -154,7 +166,7 @@ public final class AvaliadorCasos {
         continue;
       }
       restantes.remove(achada);
-      String data = resolverData(item.path("data").asText());
+      String data = resolverData(item.path("data").asString());
       if (!data.equals(achada.data())) {
         motivos.add("data " + achada.data() + " (esperado " + data + ") em " + valor);
       }
@@ -230,9 +242,9 @@ public final class AvaliadorCasos {
       return lista;
     }
     if (no.isArray()) {
-      no.forEach(n -> lista.add(n.asText()));
+      no.forEach(n -> lista.add(n.asString()));
     } else {
-      lista.add(no.asText());
+      lista.add(no.asString());
     }
     return lista;
   }

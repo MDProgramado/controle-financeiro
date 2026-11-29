@@ -13,7 +13,7 @@
 ```mermaid
 flowchart LR
     U["Usuário / ADMIN"] -->|"HTTPS"| W["Vercel: web Next.js 16<br/>App Router + BFF"]
-    W -->|"Bearer JWT (servidor → servidor)"| A["Render: API Spring Boot 3<br/>container Docker"]
+    W -->|"Bearer JWT (servidor → servidor)"| A["Render: API Spring Boot 4<br/>container Docker"]
     A -->|"JDBC / Flyway"| DB[("Render PostgreSQL")]
     W -->|"Authorization Code + PKCE"| G["Google OIDC"]
     A -->|"valida ID token"| G
@@ -25,7 +25,7 @@ flowchart LR
 | Componente | Responsabilidade | Tecnologia | Onde roda |
 |---|---|---|---|
 | Web | UI financeira, BFF, sessão httpOnly, OAuth server-side | Next.js 16.4.3, React 19.3, TS, Tailwind 4, Recharts | Vercel (Root Directory `web/`) |
-| API | Regras de negócio, autenticação, isolamento, IA, integrações | Java 21, Spring Boot 3.5.16, Spring Security, JPA, Flyway | Render (Docker, `api/Dockerfile`) |
+| API | Regras de negócio, autenticação, isolamento, IA, integrações | Java 21, Spring Boot 4.1.3 (Spring Framework 7, Spring Security 7.1, Hibernate 7.4, Jackson 3.1, Flyway 12.4), JPA | Render (Docker, `api/Dockerfile`) |
 | Banco | Persistência transacional, RAG vetorial e busca textual | PostgreSQL + pgvector | Render PostgreSQL (Oregon) |
 | Corpus RAG | Base de conhecimento financeiro em JSONL | 3.142 chunks | Embutido na imagem da API |
 
@@ -43,7 +43,7 @@ O valor central é **saldo, entradas e saídas corretos ao centavo**, conferíve
 | R6 | Senha com BCrypt(12), trânsito via HTTPS | `SecurityConfig.java:135-139`, Vercel/Render | Requisito de segurança do brief |
 | R7 | IA nunca é fonte de números | Tools consultam SQL/repositórios | LLM arredonda e inventa; números devem vir das mesmas consultas do dashboard |
 
-A serialização Jackson preserva esses invariantes na borda: `fail-on-unknown-properties: true`, `write-bigdecimal-as-plain: true` e timezone `America/Sao_Paulo` (`api/src/main/resources/application.yml:28-36`).
+A serialização Jackson 3 preserva esses invariantes na borda: `spring.jackson.deserialization.fail-on-unknown-properties: true`, `spring.jackson.write.write-bigdecimal-as-plain: true` (no Jackson 3 é `StreamWriteFeature`, não mais `SerializationFeature`) e timezone `America/Sao_Paulo` (`api/src/main/resources/application.yml:28-38`).
 
 ### 1.3 Trust boundaries
 
@@ -190,7 +190,7 @@ A resposta de lote inclui `indiceLinha` (`0-based`). Multipart: 8 MB/arquivo e 4
 ### 2.9 Estratégia de testes
 
 - **Unitários:** `mvnw -Dspotless.check.skip=true test`; Surefire exclui `*IntegrationTest` e `*MigrationTest`, então não exigem Docker.
-- **Integração:** Testcontainers + PostgreSQL 16, cada `*IntegrationTest` declara seu próprio `@Container @ServiceConnection` — débito técnico reconhecido (`AGENTS.md`).
+- **Integração:** Testcontainers 2 (`testcontainers-postgresql`, `org.testcontainers.postgresql.PostgreSQLContainer`) + PostgreSQL 16 (imagem `pgvector/pgvector:pg16`), cada `*IntegrationTest` declara seu próprio `@Container @ServiceConnection` — débito técnico reconhecido (`AGENTS.md`).
 - **Arquitetura:** ArchUnit para isolamento e cabeçalhos de segurança (`SecurityHeadersTest`).
 - **Gates locais/CI:** `.\mvnw.cmd -q spotless:check` (Google Java Format, EOL UNIX via `.gitattributes`).
 
@@ -380,7 +380,7 @@ Cada linha responde: **o que**, **por quê**, **o que foi descartado** e **qual 
 
 | ID | Decisão | Por quê | Alternativa descartada | Consequência |
 |---|---|---|---|---|
-| A1 | Java 21 + Spring Boot 3 + Next.js App Router | Stack definida no brief, não negociável | Outra linguagem/framework | — |
+| A1 | Java 21 + Spring Boot 4 + Next.js App Router | Stack definida no brief, não negociável | Outra linguagem/framework | — |
 | A2 | Monorepo `api/` + `web/` | Deploys separados, revisão em um só lugar | Dois repos | Histórico e gates compartilhados |
 | A3 | Fatias verticais por domínio | Regra de dinheiro fica perto de quem a aplica | Camadas globais tipo `service/` gigante | Alguma duplicação de helpers |
 | A4 | `BigDecimal` + `NUMERIC(14,2)` + `HALF_EVEN` | Correção ao centavo é o core value | `double`/`float` (proibidos) | Validação extra nas bordas |
@@ -440,6 +440,7 @@ Cada linha responde: **o que**, **por quê**, **o que foi descartado** e **qual 
 | A38 | ctx único (desvio D-08) | Entregar mais rápido | staging + produção | Preview pode apontar para produção |
 | A39 | `jdbc:` na URL e credenciais fora dela | Duas falhas reais de deploy | URL `postgres://...` | Documentado no topo do `render.yaml` |
 | A40 | Corpus RAG dentro do módulo `api/` | Contexto Docker é `api/` | Copiar da raiz do repo | Corpus mestre em `rag/` continua fora da imagem |
+| A41 | Motor de IA padrão `spring-ai` (Spring AI 2.0), com o legado atrás de `AI_MOTOR` | A avaliação de 40 casos deu 95,0% contra 87,5% do legado, sem piora por categoria e sem injection passando (`docs/avaliacao-ia-spring-ai.md`) | Trocar sem medir, ou remover o legado de uma vez | Rollback é `AI_MOTOR=legado` na Render, sem deploy. O legado só sai depois de pelo menos 2 semanas em produção |
 
 ---
 

@@ -1,13 +1,13 @@
 package com.controlefinanceiro.probe;
 
 import com.controlefinanceiro.common.TenantContext;
-import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 /**
  * APENAS TESTE (nunca promover para main): simula um client malicioso mandando {@code empresa_id}

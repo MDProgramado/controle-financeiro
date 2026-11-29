@@ -11,10 +11,6 @@ import com.controlefinanceiro.dashboard.DashboardRepository;
 import com.controlefinanceiro.dashboard.dto.CategoryExpense;
 import com.controlefinanceiro.lancamento.Lancamento;
 import com.controlefinanceiro.lancamento.LancamentoRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -27,11 +23,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public class FerramentasFinanceiras {
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final BigDecimal CEM = BigDecimal.valueOf(100);
   private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
@@ -284,7 +284,7 @@ public class FerramentasFinanceiras {
   }
 
   public ResultadoFerramenta consultarBaseConhecimento(JsonNode args, ContextoFerramenta contexto) {
-    String consulta = args != null && args.hasNonNull("query") ? args.path("query").asText() : "";
+    String consulta = args != null && args.hasNonNull("query") ? args.path("query").asString() : "";
     int topK = Math.max(1, Math.min(intDe(args, "topK", 5), 10));
     RagSearchService.ResultadoBusca busca = ragSearchService.buscarComUso(consulta, topK);
     List<RagTrecho> trechos = busca == null ? null : busca.trechos();
@@ -372,7 +372,7 @@ public class FerramentasFinanceiras {
     if (valor.isNumber()) {
       return valor.decimalValue();
     }
-    String texto = valor.asText("0").replace(',', '.').replaceAll("[^0-9.-]", "");
+    String texto = valor.asString("0").replace(',', '.').replaceAll("[^0-9.-]", "");
     try {
       return new BigDecimal(texto);
     } catch (NumberFormatException e) {

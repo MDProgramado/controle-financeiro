@@ -3,16 +3,15 @@ package com.controlefinanceiro;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.categoria.CategoriaRequest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -22,9 +21,11 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração de categorias (CAT-01 a CAT-06) com PostgreSQL real e Flyway completo
@@ -32,11 +33,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * (POST/PUT/DELETE) restritos a ADMIN; USER recebe 403; integridade categoria×tipo (CAT-04).
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CategoriaIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture óbvio de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -112,7 +114,7 @@ class CategoriaIntegrationTest {
     long saidas = 0;
     long entradas = 0;
     for (JsonNode categoria : body) {
-      String tipo = categoria.get("tipo").asText();
+      String tipo = categoria.get("tipo").asString();
       if ("SAIDA".equals(tipo)) {
         saidas++;
       } else if ("ENTRADA".equals(tipo)) {
@@ -125,7 +127,7 @@ class CategoriaIntegrationTest {
     List<String> nomesPessoais = new ArrayList<>();
     for (JsonNode categoria : body) {
       if (categoria.get("pessoal").asBoolean()) {
-        nomesPessoais.add(categoria.get("nome").asText());
+        nomesPessoais.add(categoria.get("nome").asString());
       }
     }
     assertThat(nomesPessoais)
@@ -165,8 +167,8 @@ class CategoriaIntegrationTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
     JsonNode body = mapper.readTree(response.getBody());
-    assertThat(body.get("nome").asText()).isEqualTo("Supermercado");
-    assertThat(body.get("tipo").asText()).isEqualTo("SAIDA");
+    assertThat(body.get("nome").asString()).isEqualTo("Supermercado");
+    assertThat(body.get("tipo").asString()).isEqualTo("SAIDA");
     assertThat(body.get("pessoal").asBoolean()).isTrue();
     assertThat(body.has("empresa_id")).as("R3: empresa_id não deve aparecer na resposta").isFalse();
   }
@@ -201,7 +203,7 @@ class CategoriaIntegrationTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 
     JsonNode body = mapper.readTree(response.getBody());
-    assertThat(body.get("nome").asText()).isEqualTo("Novo Nome");
+    assertThat(body.get("nome").asString()).isEqualTo("Novo Nome");
     assertThat(body.get("id").asLong()).isEqualTo(categoriaId);
   }
 
@@ -253,6 +255,6 @@ class CategoriaIntegrationTest {
     String corpo = "{\"email\":\"" + email + "\",\"senha\":\"" + senha + "\"}";
     ResponseEntity<String> response =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
-    return mapper.readTree(response.getBody()).get("token").asText();
+    return mapper.readTree(response.getBody()).get("token").asString();
   }
 }

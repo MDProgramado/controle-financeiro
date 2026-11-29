@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.conta.ContaAPagarRepository;
 import com.controlefinanceiro.conta.FaturaCartaoRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.util.UUID;
@@ -15,8 +13,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -27,19 +26,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Isolamento financeiro entre usuários da mesma empresa e entre empresas (06-04-t2). */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("it")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class IsolamentoUsuarioIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final String SENHA = "fixture-somente-testes-it";
   private static final String SUFOXO = UUID.randomUUID().toString().substring(0, 8);
@@ -165,9 +167,9 @@ class IsolamentoUsuarioIntegrationTest {
     BigDecimal esperadoUserA = totalEntradas(empresaA, userA);
     BigDecimal esperadoAdminA = totalEntradas(empresaA, adminA);
 
-    assertThat(new BigDecimal(dashboardUserA.get("totalEntradas").asText()))
+    assertThat(new BigDecimal(dashboardUserA.get("totalEntradas").asString()))
         .isEqualByComparingTo(esperadoUserA);
-    assertThat(new BigDecimal(dashboardAdminA.get("totalEntradas").asText()))
+    assertThat(new BigDecimal(dashboardAdminA.get("totalEntradas").asString()))
         .isEqualByComparingTo(esperadoAdminA);
     assertThat(esperadoUserA).isNotEqualByComparingTo(esperadoAdminA);
   }
@@ -199,7 +201,7 @@ class IsolamentoUsuarioIntegrationTest {
     ResponseEntity<String> resposta =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
-    return mapper.readTree(resposta.getBody()).get("token").asText();
+    return mapper.readTree(resposta.getBody()).get("token").asString();
   }
 
   private Long criarEmpresa(String nome) {

@@ -6,16 +6,15 @@ import com.controlefinanceiro.whatsapp.UsuarioTelefone;
 import com.controlefinanceiro.whatsapp.UsuarioTelefoneRepository;
 import com.controlefinanceiro.whatsapp.WhatsappConfirmacaoPendente;
 import com.controlefinanceiro.whatsapp.WhatsappConfirmacaoPendenteRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -25,9 +24,11 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração do modelo de telefone e fluxo de verificação do WhatsApp.
@@ -38,11 +39,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * inativo.
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class UsuarioTelefoneIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
 
@@ -200,7 +202,7 @@ class UsuarioTelefoneIntegrationTest {
     ResponseEntity<String> response = verificar(tokenAdmin, "+5571999999999", "000000");
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     JsonNode body = mapper.readTree(response.getBody());
-    assertThat(body.get("detail").asText()).contains("tentativas");
+    assertThat(body.get("detail").asString()).contains("tentativas");
 
     // Código com mais de 1h não entra na janela: pode tentar novamente e o contador avança
     jdbc.update(
@@ -208,7 +210,7 @@ class UsuarioTelefoneIntegrationTest {
             + "WHERE usuario_telefone_id = (SELECT id FROM usuario_telefone WHERE numero_e164 = '+5571999999999')");
     ResponseEntity<String> tentativaAposJanela = verificar(tokenAdmin, "+5571999999999", "000000");
     assertThat(tentativaAposJanela.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat(mapper.readTree(tentativaAposJanela.getBody()).get("detail").asText())
+    assertThat(mapper.readTree(tentativaAposJanela.getBody()).get("detail").asString())
         .doesNotContain("tentativas");
 
     Integer tentativasAposJanela =
@@ -233,7 +235,7 @@ class UsuarioTelefoneIntegrationTest {
     ResponseEntity<String> response = postVinculacao(tokenAdmin, usuarioIdAdmin, "+5571999999993");
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-    assertThat(mapper.readTree(response.getBody()).get("detail").asText()).contains("Aguarde");
+    assertThat(mapper.readTree(response.getBody()).get("detail").asString()).contains("Aguarde");
   }
 
   /* ========================================================================
@@ -250,7 +252,7 @@ class UsuarioTelefoneIntegrationTest {
         postVinculacao(tokenAdminOutraEmpresa, usuarioIdOutra, "+5571999999992");
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-    assertThat(mapper.readTree(response.getBody()).get("detail").asText())
+    assertThat(mapper.readTree(response.getBody()).get("detail").asString())
         .contains("vinculado a outra empresa");
   }
 
@@ -403,6 +405,6 @@ class UsuarioTelefoneIntegrationTest {
     ResponseEntity<String> response =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    return mapper.readTree(response.getBody()).get("token").asText();
+    return mapper.readTree(response.getBody()).get("token").asString();
   }
 }

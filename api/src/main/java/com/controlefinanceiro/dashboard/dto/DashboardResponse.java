@@ -1,9 +1,9 @@
 package com.controlefinanceiro.dashboard.dto;
 
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import java.math.BigDecimal;
 import java.util.List;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 
 /**
  * DTO de resposta do dashboard com totais, comparação e breakdown. R3 gate: SEM campo empresa_id —

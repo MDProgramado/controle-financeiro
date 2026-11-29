@@ -2,8 +2,6 @@ package com.controlefinanceiro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -12,8 +10,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -22,9 +21,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Testes de integração de lançamentos (LAN-01 a LAN-07) com PostgreSQL real e Flyway completo
@@ -33,11 +34,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * token.
  */
 @Testcontainers
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LancamentoIntegrationTest {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("pgvector/pgvector:pg16");
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
   /** Fixture óbvio de teste — a senha real vive só no env var do serviço (D-04). */
   private static final String SENHA_FIXTURE = "fixture-somente-testes-it";
@@ -82,11 +84,11 @@ class LancamentoIntegrationTest {
 
     JsonNode body = mapper.readTree(response.getBody());
     assertThat(body.get("id")).isNotNull();
-    assertThat(body.get("tipo").asText()).isEqualTo("SAIDA");
+    assertThat(body.get("tipo").asString()).isEqualTo("SAIDA");
     assertThat(body.get("valor").asDouble()).isEqualTo(100.00);
-    assertThat(body.get("data").asText()).isEqualTo("2026-11-08");
-    assertThat(body.get("descricao").asText()).isEqualTo("Compra no supermercado");
-    assertThat(body.get("categoriaNome").asText()).isEqualTo("Supermercado");
+    assertThat(body.get("data").asString()).isEqualTo("2026-11-08");
+    assertThat(body.get("descricao").asString()).isEqualTo("Compra no supermercado");
+    assertThat(body.get("categoriaNome").asString()).isEqualTo("Supermercado");
   }
 
   @Test
@@ -119,7 +121,7 @@ class LancamentoIntegrationTest {
     JsonNode body = mapper.readTree(response.getBody());
     assertThat(body.get("id").asLong()).isEqualTo(lancamentoId);
     assertThat(body.get("valor").asDouble()).isEqualTo(200.00);
-    assertThat(body.get("descricao").asText()).isEqualTo("Descricao nova");
+    assertThat(body.get("descricao").asString()).isEqualTo("Descricao nova");
   }
 
   @Test
@@ -237,7 +239,7 @@ class LancamentoIntegrationTest {
     JsonNode lancamentos = body.get("lancamentos");
     assertThat(lancamentos.isArray()).isTrue();
     for (JsonNode lancamento : lancamentos) {
-      assertThat(lancamento.get("tipo").asText()).isEqualTo("SAIDA");
+      assertThat(lancamento.get("tipo").asString()).isEqualTo("SAIDA");
     }
   }
 
@@ -282,6 +284,6 @@ class LancamentoIntegrationTest {
     String corpo = "{\"email\":\"%s\",\"senha\":\"%s\"}".formatted(email, senha);
     ResponseEntity<String> response =
         rest.postForEntity("/api/auth/login", new HttpEntity<>(corpo, headers), String.class);
-    return mapper.readTree(response.getBody()).get("token").asText();
+    return mapper.readTree(response.getBody()).get("token").asString();
   }
 }

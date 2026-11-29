@@ -72,6 +72,14 @@ public class ImportacaoService {
 
   private final PdfTextoExtractor pdfTextoExtractor;
   private final IaExtracaoService iaExtracaoService;
+  private com.controlefinanceiro.ai.motor.MotorIa motorIa;
+
+  /** Motor de IA ativo (ai.motor); a aplicação sempre injeta (o @Primary MotorIaConfig). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  public void setMotorIa(com.controlefinanceiro.ai.motor.MotorIa motorIa) {
+    this.motorIa = motorIa;
+  }
+
   private final MapeadorCategoria mapeadorCategoria;
   private final AnalisadorConsolidado analisadorConsolidado;
   private final ImportacaoDocumentoRepository documentoRepository;
@@ -708,9 +716,13 @@ public class ImportacaoService {
     String sanitizado = SanitizadorTexto.sanitizar(texto); // D-13: antes de qualquer envio à IA
     String tipoDocumento = ClassificadorDocumento.classificar(nome, texto);
 
+    // Motor ativo (ai.motor): legado ou spring-ai. Sem motor injetado (testes de unidade montados
+    // à mão), a extração vai direto ao IaExtracaoService, que é o próprio motor legado.
     IaExtracaoService.ResultadoExtracao extracao =
-        iaExtracaoService.extrair(
-            sanitizado, nomesDasCategorias, String.valueOf(empresaId), usuarioId);
+        motorIa != null
+            ? motorIa.extrair(sanitizado, nomesDasCategorias, String.valueOf(empresaId), usuarioId)
+            : iaExtracaoService.extrair(
+                sanitizado, nomesDasCategorias, String.valueOf(empresaId), usuarioId);
 
     List<ImportacaoItem> itens = construirItens(usuario, extracao, tipoDocumento, categorias);
     ImportacaoFatura fatura = construirFatura(empresaId, usuario, extracao, tipoDocumento);
