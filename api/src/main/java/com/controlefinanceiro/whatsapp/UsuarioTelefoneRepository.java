@@ -1,5 +1,7 @@
 package com.controlefinanceiro.whatsapp;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,6 +20,22 @@ public interface UsuarioTelefoneRepository extends JpaRepository<UsuarioTelefone
 
   @EntityGraph(attributePaths = {"usuario", "usuario.empresa", "empresa"})
   Optional<UsuarioTelefone> findComIdentidadeByNumeroE164(String numeroE164);
+
+  @EntityGraph(attributePaths = {"usuario", "usuario.empresa", "empresa"})
+  List<UsuarioTelefone> findComIdentidadeByNumeroE164In(Collection<String> numerosE164);
+
+  /**
+   * Telefone do remetente do webhook ({@code from} da Meta, só dígitos, com ou sem o 9 do celular
+   * brasileiro): busca todas as formas de {@link NumeroWhatsapp#candidatos} e escolhe por {@link
+   * NumeroWhatsapp#escolher}.
+   */
+  default Optional<UsuarioTelefone> buscarRemetente(String from) {
+    List<String> candidatos = NumeroWhatsapp.candidatos(from);
+    if (candidatos.isEmpty()) {
+      return Optional.empty();
+    }
+    return NumeroWhatsapp.escolher(findComIdentidadeByNumeroE164In(candidatos), from);
+  }
 
   Optional<UsuarioTelefone> findFirstByUsuarioIdAndAtivoTrue(Long usuarioId);
 

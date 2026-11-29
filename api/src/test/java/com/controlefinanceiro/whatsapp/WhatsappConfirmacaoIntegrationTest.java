@@ -43,6 +43,16 @@ class WhatsappConfirmacaoIntegrationTest {
   private static final String NUMERO = "+5571999888777";
   private static final String OUTRO_NUMERO = "+5571888777666";
   private static final String NUMERO_NAO_VERIFICADO = "+5571777666555";
+
+  /** {@code from} no formato real da Meta: só dígitos, sem "+". */
+  private static final String FROM = "5571999888777";
+
+  private static final String FROM_OUTRO = "5571888777666";
+  private static final String FROM_NAO_VERIFICADO = "5571777666555";
+
+  /** O mesmo celular de {@link #NUMERO}, como a Meta manda para números antigos: sem o 9. */
+  private static final String FROM_SEM_NOVE = "557199888777";
+
   private static final String EMAIL = "whatsapp-fixture@controle.com";
   private static final String OUTRO_EMAIL = "whatsapp-outra-fixture@controle.com";
   private static final int ESPERA_ASSINCRONA_SEGUNDOS = 20;
@@ -160,7 +170,7 @@ class WhatsappConfirmacaoIntegrationTest {
         org.mockito.ArgumentCaptor.forClass(
             com.controlefinanceiro.lancamento.LancamentoRequest.class);
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-1", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-1", FROM, "sim");
 
     assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
     Integer lancamentos =
@@ -175,7 +185,7 @@ class WhatsappConfirmacaoIntegrationTest {
     verify(lancamentoService)
         .criarComCanal(
             eq(empresaId), eq(usuarioId), reqCaptor.capture(), eq("WHATSAPP"), eq("wamid-sim-1"));
-    verify(envioService).enviarTexto(eq(NUMERO), contains("gravado"), eq("wamid-sim-1"));
+    verify(envioService).enviarTexto(eq(FROM), contains("gravado"), eq("wamid-sim-1"));
     org.mockito.InOrder ordem = org.mockito.Mockito.inOrder(lancamentoService, envioService);
     ordem
         .verify(lancamentoService)
@@ -185,7 +195,7 @@ class WhatsappConfirmacaoIntegrationTest {
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any());
-    ordem.verify(envioService).enviarTexto(eq(NUMERO), contains("gravado"), eq("wamid-sim-1"));
+    ordem.verify(envioService).enviarTexto(eq(FROM), contains("gravado"), eq("wamid-sim-1"));
   }
 
   @Test
@@ -203,7 +213,7 @@ class WhatsappConfirmacaoIntegrationTest {
     org.assertj.core.api.Assertions.assertThatCode(
             () ->
                 webhookService.processarConfirmacaoTexto(
-                    "wamid-falha-1", NUMERO, "sim " + pendenciaId))
+                    "wamid-falha-1", FROM, "sim " + pendenciaId))
         .doesNotThrowAnyException();
 
     assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
@@ -211,9 +221,7 @@ class WhatsappConfirmacaoIntegrationTest {
     assertThat(resultadoMensagem("wamid-falha-1")).isEqualTo("ERRO_CONFIRMAR");
     verify(envioService)
         .enviarTexto(
-            eq(NUMERO),
-            contains("Não foi possível processar sua confirmação"),
-            eq("wamid-falha-1"));
+            eq(FROM), contains("Não foi possível processar sua confirmação"), eq("wamid-falha-1"));
     verify(envioService, org.mockito.Mockito.never())
         .enviarTexto(
             org.mockito.ArgumentMatchers.any(),
@@ -225,8 +233,8 @@ class WhatsappConfirmacaoIntegrationTest {
   void segundaConfirmacaoNaoGravaLancamentoDuplicado() {
     Long pendenciaId = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-2", NUMERO, "sim");
-    webhookService.processarConfirmacaoTexto("wamid-sim-3", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-2", FROM, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-3", FROM, "sim");
 
     assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
     Integer lancamentos =
@@ -243,7 +251,7 @@ class WhatsappConfirmacaoIntegrationTest {
         "UPDATE whatsapp_confirmacao_pendente SET expira_em = now() - interval '1 minute' WHERE id = ?",
         pendenciaId);
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-4", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-4", FROM, "sim");
 
     assertThat(status(pendenciaId)).isEqualTo("EXPIRADA");
     Integer lancamentos =
@@ -257,14 +265,14 @@ class WhatsappConfirmacaoIntegrationTest {
     criarPendencia();
     Long segunda = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-5", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-5", FROM, "sim");
 
     assertThat(status(segunda)).isEqualTo("PENDENTE");
     Integer lancamentos =
         jdbc.queryForObject(
             "SELECT count(*) FROM lancamento WHERE empresa_id = ?", Integer.class, empresaId);
     assertThat(lancamentos).isZero();
-    verify(envioService).enviarTexto(eq(NUMERO), contains("sim <id>"), eq("wamid-sim-5"));
+    verify(envioService).enviarTexto(eq(FROM), contains("sim <id>"), eq("wamid-sim-5"));
   }
 
   @Test
@@ -272,7 +280,7 @@ class WhatsappConfirmacaoIntegrationTest {
     criarPendencia();
     Long segunda = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-6", NUMERO, "sim " + segunda);
+    webhookService.processarConfirmacaoTexto("wamid-sim-6", FROM, "sim " + segunda);
 
     assertThat(status(segunda)).isEqualTo("CONFIRMADA");
     Integer lancamentos =
@@ -288,14 +296,14 @@ class WhatsappConfirmacaoIntegrationTest {
   void cancelamentoPorTextoNaoGravaLancamento() {
     Long pendenciaId = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-nao-1", NUMERO, "nao " + pendenciaId);
+    webhookService.processarConfirmacaoTexto("wamid-nao-1", FROM, "nao " + pendenciaId);
 
     assertThat(status(pendenciaId)).isEqualTo("CANCELADA");
     Integer lancamentos =
         jdbc.queryForObject(
             "SELECT count(*) FROM lancamento WHERE empresa_id = ?", Integer.class, empresaId);
     assertThat(lancamentos).isZero();
-    verify(envioService).enviarTexto(eq(NUMERO), contains("cancelado"), eq("wamid-nao-1"));
+    verify(envioService).enviarTexto(eq(FROM), contains("cancelado"), eq("wamid-nao-1"));
   }
 
   @Test
@@ -303,13 +311,13 @@ class WhatsappConfirmacaoIntegrationTest {
     Long pendenciaId = criarPendencia(telefoneNaoVerificadoId);
     String messageId = "wamid-nao-verificado-1";
 
-    webhookService.processarWebhook(payloadTexto(messageId, NUMERO_NAO_VERIFICADO, "sim"), "sig");
+    webhookService.processarWebhook(payloadTexto(messageId, FROM_NAO_VERIFICADO, "sim"), "sig");
 
     aguardarResultado(messageId, "NAO_VERIFICADO");
     assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
     assertThat(contarLancamentos(empresaId)).isZero();
     verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
-        .enviarInstrucaoCadastro(eq(NUMERO_NAO_VERIFICADO), eq(messageId));
+        .enviarInstrucaoCadastro(eq(FROM_NAO_VERIFICADO), eq(messageId));
   }
 
   @Test
@@ -344,7 +352,7 @@ class WhatsappConfirmacaoIntegrationTest {
 
       ArgumentCaptor<String> textos = ArgumentCaptor.forClass(String.class);
       verify(envioService, timeout(ESPERA_ASSINCRONA_MS).times(2))
-          .enviarTexto(eq(NUMERO), textos.capture(), anyString());
+          .enviarTexto(eq(FROM), textos.capture(), anyString());
       assertThat(textos.getAllValues())
           .filteredOn(texto -> texto.contains("já foi processado"))
           .hasSize(1);
@@ -370,11 +378,11 @@ class WhatsappConfirmacaoIntegrationTest {
                 java.util.List.of()));
 
     String messageId = "wamid-texto-comum-1";
-    webhookService.processarWebhook(payloadTexto(messageId, NUMERO, "qual meu saldo?"), "sig");
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "qual meu saldo?"), "sig");
 
     aguardarResultado(messageId, "CONSULTA");
     verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
-        .enviarTexto(eq(NUMERO), contains("Saldo"), eq(messageId));
+        .enviarTexto(eq(FROM), contains("Saldo"), eq(messageId));
   }
 
   @Test
@@ -383,14 +391,42 @@ class WhatsappConfirmacaoIntegrationTest {
     Long pendenciaId = criarPendencia();
     String messageId = "wamid-cross-tenant-1";
 
-    webhookService.processarWebhook(payloadTexto(messageId, OUTRO_NUMERO, "sim"), "sig");
+    webhookService.processarWebhook(payloadTexto(messageId, FROM_OUTRO, "sim"), "sig");
 
     aguardarResultado(messageId, "DUPLICADA");
     assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
     assertThat(contarLancamentos(empresaId)).isZero();
     assertThat(contarLancamentos(empresaOutraId)).isZero();
     verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
-        .enviarTexto(eq(OUTRO_NUMERO), contains("já foi processado"), eq(messageId));
+        .enviarTexto(eq(FROM_OUTRO), contains("já foi processado"), eq(messageId));
+  }
+
+  @Test
+  void fromSemONoveReconheceTelefoneCadastradoComONove() throws Exception {
+    Long pendenciaId = criarPendencia();
+    String messageId = "wamid-sem-nove-1";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM_SEM_NOVE, "sim"), "sig");
+
+    aguardarResultado(messageId, "GRAVADA");
+    assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
+    assertThat(contarLancamentos(empresaId)).isEqualTo(1);
+    // A resposta vai para o número que a Meta conhece (o from), não para o cadastrado.
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM_SEM_NOVE), contains("gravado"), eq(messageId));
+  }
+
+  @Test
+  void fromComONoveReconheceTelefoneCadastradoSemONove() throws Exception {
+    jdbc.update(
+        "UPDATE usuario_telefone SET numero_e164 = ? WHERE id = ?", "+557199888777", telefoneId);
+    Long pendenciaId = criarPendencia();
+    String messageId = "wamid-com-nove-1";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "sim"), "sig");
+
+    aguardarResultado(messageId, "GRAVADA");
+    assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
   }
 
   private Thread threadWebhook(String messageId, CyclicBarrier barreira, List<Throwable> erros) {
@@ -398,7 +434,7 @@ class WhatsappConfirmacaoIntegrationTest {
         () -> {
           try {
             barreira.await();
-            webhookService.processarWebhook(payloadTexto(messageId, NUMERO, "sim"), "sig");
+            webhookService.processarWebhook(payloadTexto(messageId, FROM, "sim"), "sig");
           } catch (Exception e) {
             erros.add(e);
           }

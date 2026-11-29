@@ -153,7 +153,7 @@ public class WhatsappWebhookService {
     Map<String, Object> button = asStringMap(message.get("button"));
     String payloadBtn = button == null ? null : (String) button.get("payload");
 
-    Optional<UsuarioTelefone> telefoneOpt = telefoneRepository.findComIdentidadeByNumeroE164(from);
+    Optional<UsuarioTelefone> telefoneOpt = telefoneRepository.buscarRemetente(from);
     if (telefoneOpt.isEmpty()) {
       envioService.enviarInstrucaoCadastro(from, messageId);
       registrarMensagem(messageId, "NAO_CADASTRADO");
@@ -194,14 +194,17 @@ public class WhatsappWebhookService {
     }
 
     try {
+      // Sessão por telefone (não pelo from): o mesmo celular com e sem o 9 é uma conversa só.
       AiResponse resposta =
-          motor.responder(from, empresaId.toString(), usuarioId.toString(), texto);
+          motor.responder(
+              "whatsapp-" + telefone.getId(), empresaId.toString(), usuarioId.toString(), texto);
 
       switch (resposta.intent()) {
         case "lancamento" ->
-            processarPropostaLancamento(messageId, telefone, empresaId, usuarioId, resposta);
-        case "consulta" -> processarConsulta(messageId, telefone, empresaId, usuarioId, resposta);
-        case "esclarecimento" -> processarEsclarecimento(messageId, telefone, resposta);
+            processarPropostaLancamento(messageId, from, telefone, empresaId, usuarioId, resposta);
+        case "consulta" ->
+            processarConsulta(messageId, from, telefone, empresaId, usuarioId, resposta);
+        case "esclarecimento" -> processarEsclarecimento(messageId, from, resposta);
         default -> registrarMensagem(messageId, "REJEITADA");
       }
     } catch (RuntimeException e) {
@@ -210,7 +213,7 @@ public class WhatsappWebhookService {
           messageId,
           e.getClass().getSimpleName());
       envioService.enviarTexto(
-          telefone.getNumeroE164(),
+          from,
           "Não consegui processar sua mensagem agora. Tente novamente em instantes.",
           messageId);
       registrarMensagem(messageId, "ERRO_IA");
@@ -219,6 +222,7 @@ public class WhatsappWebhookService {
 
   private void processarPropostaLancamento(
       String messageId,
+      String from,
       UsuarioTelefone telefone,
       Long empresaId,
       Long usuarioId,
@@ -226,26 +230,21 @@ public class WhatsappWebhookService {
     AiResponse.AiPropostaLancamento proposta = resposta.proposta();
     if (proposta == null || proposta.valor() == null) {
       envioService.enviarTexto(
-          telefone.getNumeroE164(),
-          "Valor inválido ou zero. Envie novamente com um valor válido.",
-          messageId);
+          from, "Valor inválido ou zero. Envie novamente com um valor válido.", messageId);
       registrarMensagem(messageId, "REJEITADA");
       return;
     }
 
     // Valida valor (mesma regra do LancamentoService: positivo, max 2 casas)
     if (proposta.valor().signum() <= 0) {
-      envioService.enviarTexto(
-          telefone.getNumeroE164(), "Valor deve ser positivo. Envie novamente.", messageId);
+      envioService.enviarTexto(from, "Valor deve ser positivo. Envie novamente.", messageId);
       registrarMensagem(messageId, "REJEITADA");
       return;
     }
 
     if (proposta.valor().scale() > 2) {
       envioService.enviarTexto(
-          telefone.getNumeroE164(),
-          "Valor deve ter no máximo 2 casas decimais. Envie novamente.",
-          messageId);
+          from, "Valor deve ter no máximo 2 casas decimais. Envie novamente.", messageId);
       registrarMensagem(messageId, "REJEITADA");
       return;
     }
@@ -278,11 +277,7 @@ public class WhatsappWebhookService {
             pendencia.getId(),
             pendencia.getId());
     envioService.enviarConfirmacao(
-        telefone.getNumeroE164(),
-        resumo,
-        "CONFIRMAR_" + pendencia.getId(),
-        "CANCELAR_" + pendencia.getId(),
-        messageId);
+        from, resumo, "CONFIRMAR_" + pendencia.getId(), "CANCELAR_" + pendencia.getId(), messageId);
     registrarMensagem(messageId, "CONFIRMACAO_PENDENTE");
   }
 
@@ -308,7 +303,7 @@ public class WhatsappWebhookService {
   }
 
   void processarConfirmacaoTexto(String messageId, String from, String texto) {
-    UsuarioTelefone telefone = telefoneRepository.findComIdentidadeByNumeroE164(from).orElse(null);
+    UsuarioTelefone telefone = telefoneRepository.buscarRemetente(from).orElse(null);
     if (telefone == null) {
       registrarMensagem(messageId, "REJEITADA");
       return;
@@ -335,7 +330,7 @@ public class WhatsappWebhookService {
   }
 
   void confirmarLancamento(String messageId, String from, Long confirmacaoId) {
-    UsuarioTelefone telefone = telefoneRepository.findComIdentidadeByNumeroE164(from).orElse(null);
+    UsuarioTelefone telefone = telefoneRepository.buscarRemetente(from).orElse(null);
     if (telefone == null) {
       registrarMensagem(messageId, "REJEITADA");
       return;
@@ -366,7 +361,7 @@ public class WhatsappWebhookService {
   }
 
   void cancelarLancamento(String messageId, String from, Long confirmacaoId) {
-    UsuarioTelefone telefone = telefoneRepository.findComIdentidadeByNumeroE164(from).orElse(null);
+    UsuarioTelefone telefone = telefoneRepository.buscarRemetente(from).orElse(null);
     if (telefone == null) {
       registrarMensagem(messageId, "REJEITADA");
       return;
@@ -425,6 +420,7 @@ public class WhatsappWebhookService {
 
   private void processarConsulta(
       String messageId,
+      String from,
       UsuarioTelefone telefone,
       Long empresaId,
       Long usuarioId,
@@ -445,13 +441,12 @@ public class WhatsappWebhookService {
             formatarMoeda(dashboard.totalSaidas()),
             formatarMoeda(dashboard.saldo()));
 
-    envioService.enviarTexto(telefone.getNumeroE164(), texto, messageId);
+    envioService.enviarTexto(from, texto, messageId);
     registrarMensagem(messageId, "CONSULTA");
   }
 
-  private void processarEsclarecimento(
-      String messageId, UsuarioTelefone telefone, AiResponse resposta) {
-    envioService.enviarTexto(telefone.getNumeroE164(), resposta.resposta(), messageId);
+  private void processarEsclarecimento(String messageId, String from, AiResponse resposta) {
+    envioService.enviarTexto(from, resposta.resposta(), messageId);
     registrarMensagem(messageId, "ESCLARECIMENTO");
   }
 
