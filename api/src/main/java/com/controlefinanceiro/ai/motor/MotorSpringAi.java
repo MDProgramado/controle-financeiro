@@ -9,6 +9,7 @@ import com.controlefinanceiro.ai.AiResponse;
 import com.controlefinanceiro.ai.AiUsoService;
 import com.controlefinanceiro.ai.GuardrailEntrada;
 import com.controlefinanceiro.ai.GuardrailSaida;
+import com.controlefinanceiro.ai.HistoricoIa;
 import com.controlefinanceiro.ai.RespostasIa;
 import com.controlefinanceiro.ai.SanitizadorPrompt;
 import com.controlefinanceiro.ai.UsoIa;
@@ -419,6 +420,9 @@ public class MotorSpringAi implements MotorIa {
     List<Message> mensagens = new ArrayList<>();
     mensagens.add(new SystemMessage(systemPrompt()));
 
+    // Respostas gravadas pelo motor legado (pipes) viram o JSON deste motor; as que não
+    // convertem saem com a pergunta do par.
+    historico = HistoricoIa.paraJson(historico);
     int fim = historico.size();
     if (fim > 0
         && "user".equals(historico.get(fim - 1).role())

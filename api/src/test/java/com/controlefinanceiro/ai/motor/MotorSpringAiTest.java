@@ -21,6 +21,7 @@ import com.controlefinanceiro.ai.springai.OpcoesOpenRouter;
 import com.controlefinanceiro.ai.springai.PrecosIa;
 import com.controlefinanceiro.ai.springai.ProcessadorExcecaoFerramentas;
 import com.controlefinanceiro.ai.springai.RegistroUsoAdvisor;
+import com.controlefinanceiro.ai.springai.RespostaAssistente;
 import com.controlefinanceiro.ai.tools.FerramentasFinanceiras;
 import com.controlefinanceiro.ai.tools.ResultadoFerramenta;
 import com.controlefinanceiro.importacao.IaExtracaoService;
@@ -403,6 +404,51 @@ class MotorSpringAiTest {
     // O system cita o nome da tag nas regras; o BLOCO de dados (com fechamento) só na atual.
     assertThat(msgs.subList(0, msgs.size() - 1))
         .noneMatch(m -> m.getText().contains("</" + SanitizadorPrompt.TAG_DADOS + ">"));
+  }
+
+  @Test
+  @DisplayName(
+      "histórico gravado pelo legado (pipes) chega ao modelo como JSON; o que não converte sai com"
+          + " a pergunta do par")
+  void historicoDoLegadoViraJson() {
+    memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "gastei 45 no almoço"));
+    memoryStore.adicionarMensagem(
+        "s",
+        "1",
+        "7",
+        new AiMessage("assistant", "LANCAMENTO|SAIDA|45.00|2026-11-10||Alimentação|Almoço"));
+    memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "pergunta perdida"));
+    memoryStore.adicionarMensagem(
+        "s", "1", "7", new AiMessage("assistant", "FERRAMENTA|listar_categorias|{}"));
+    memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "e o saldo?"));
+    memoryStore.adicionarMensagem(
+        "s", "1", "7", new AiMessage("assistant", "CONSULTA|Saldo de R$ 3.400,00."));
+    modelo.quando("m/a", texto(consulta("ok")));
+
+    motor("m/a").responder("s", "1", "7", "obrigado");
+
+    List<Message> msgs = modelo.prompts.get(0).getInstructions();
+    List<String> assistentes =
+        msgs.stream().filter(m -> m instanceof AssistantMessage).map(Message::getText).toList();
+    assertThat(assistentes).hasSize(2);
+    assertThat(assistentes).noneMatch(t -> t.contains("|"));
+    RespostaAssistente lancamento =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .build()
+            .readValue(assistentes.get(0), RespostaAssistente.class);
+    assertThat(lancamento.intent()).isEqualTo(RespostaAssistente.Intent.LANCAMENTO);
+    assertThat(lancamento.propostas())
+        .singleElement()
+        .satisfies(
+            p -> {
+              assertThat(p.tipo()).isEqualTo("SAIDA");
+              assertThat(p.valor()).isEqualTo("45.00");
+              assertThat(p.data()).isEqualTo("2026-11-10");
+              assertThat(p.categoriaSugerida()).isEqualTo("Alimentação");
+            });
+    assertThat(assistentes.get(1)).contains("\"CONSULTA\"").contains("Saldo de R$ 3.400,00.");
+    // O par cujo assistente era só uma chamada de ferramenta não converte: sai inteiro.
+    assertThat(msgs).noneMatch(m -> m.getText().contains("pergunta perdida"));
   }
 
   @Test
