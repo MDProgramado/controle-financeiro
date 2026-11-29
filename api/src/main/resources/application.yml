@@ -115,7 +115,7 @@ google:
 ai:
   # Motor de IA do chat e da extração de PDF: legado (AiClient + protocolo de pipes) ou
   # spring-ai (Spring AI 2.0: saída estruturada e ferramentas @Tool). Valor inválido falha ao
-  # subir. Na fase 4 o motor spring-ai cobre o chat; a extração de PDF segue no legado.
+  # subir. Vale para o chat e para a extração de PDF.
   motor: ${AI_MOTOR:legado}
   # Custo do motor spring-ai quando a resposta não traz o usage.cost da OpenRouter: preço em USD
   # por milhão de tokens, por modelo. Sem preço, o custo fica zero (os tokens são registrados).

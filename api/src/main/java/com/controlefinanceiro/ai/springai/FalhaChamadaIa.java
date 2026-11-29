@@ -44,6 +44,25 @@ public final class FalhaChamadaIa extends RuntimeException {
     return falha.status();
   }
 
+  public boolean semProvedor() {
+    return falha.semProvedor();
+  }
+
+  /** {@code Retry-After} (ms) informado pela OpenRouter, ou -1. */
+  public long retryAfterMs() {
+    for (Throwable t = getCause(); t != null; t = t.getCause() == t ? null : t.getCause()) {
+      if (t instanceof com.openai.errors.OpenAIServiceException servico) {
+        try {
+          java.util.List<String> valores = servico.headers().values("Retry-After");
+          return valores.isEmpty() ? -1 : Long.parseLong(valores.get(0).trim()) * 1000L;
+        } catch (RuntimeException e) {
+          return -1;
+        }
+      }
+    }
+    return -1;
+  }
+
   /** Log sem conteúdo: a mensagem da exceção pode ecoar o prompt ou a resposta da IA. */
   public void logar() {
     if (falha.semProvedor()) {

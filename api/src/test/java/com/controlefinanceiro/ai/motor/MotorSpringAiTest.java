@@ -180,6 +180,7 @@ class MotorSpringAiTest {
             contexto,
             new PrecosIa(env),
             mock(IaExtracaoService.class),
+            null,
             deadlineMs,
             25_000);
     motor.setUsoService(usoService);

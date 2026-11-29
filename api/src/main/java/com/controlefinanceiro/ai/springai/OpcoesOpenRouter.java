@@ -66,6 +66,12 @@ public class OpcoesOpenRouter {
     return builder(modelo, temperaturaExtracao, maxTokensExtracao, timeout);
   }
 
+  /** Builder com temperatura e max tokens explícitos (extração: vêm do IaExtracaoService). */
+  public OpenAiChatOptions.Builder builderPara(
+      String modelo, double temperatura, int maxTokens, Duration timeout) {
+    return builder(modelo, temperatura, maxTokens, timeout);
+  }
+
   private OpenAiChatOptions.Builder builder(
       String modelo, double temperatura, int maxTokens, Duration timeout) {
     Map<String, Object> extra = new LinkedHashMap<>();

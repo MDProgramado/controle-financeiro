@@ -14,6 +14,7 @@ import com.controlefinanceiro.ai.SanitizadorPrompt;
 import com.controlefinanceiro.ai.UsoIa;
 import com.controlefinanceiro.ai.springai.ColetorFerramentas;
 import com.controlefinanceiro.ai.springai.ConversorRespostaAssistente;
+import com.controlefinanceiro.ai.springai.ExtracaoSpringAi;
 import com.controlefinanceiro.ai.springai.FalhaChamadaIa;
 import com.controlefinanceiro.ai.springai.FerramentasIa;
 import com.controlefinanceiro.ai.springai.OpcoesOpenRouter;
@@ -61,7 +62,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>uso/custo em {@code ai_uso_diario} e métricas {@code ia.*}.
  * </ul>
  *
- * A extração de PDF continua no motor legado até a fase 5.
+ * A extração de PDF ({@link #extrair}) usa a mesma flag (fase 5).
  */
 @Component
 public class MotorSpringAi implements MotorIa {
@@ -88,7 +89,8 @@ public class MotorSpringAi implements MotorIa {
   private final AiKnowledgeStore knowledgeStore;
   private final AiContextoService contextoService;
   private final PrecosIa precos;
-  private final IaExtracaoService extracaoLegado;
+  private final IaExtracaoService extracaoService;
+  private final ExtracaoSpringAi extracaoSpringAi;
   private final long chatDeadlineMs;
   private final long readTimeoutMs;
   private final GuardrailEntrada guardrailEntrada = new GuardrailEntrada();
@@ -108,7 +110,8 @@ public class MotorSpringAi implements MotorIa {
       AiKnowledgeStore knowledgeStore,
       AiContextoService contextoService,
       PrecosIa precos,
-      IaExtracaoService extracaoLegado,
+      IaExtracaoService extracaoService,
+      ExtracaoSpringAi extracaoSpringAi,
       @Value("${ai.openrouter.chat-deadline-ms:50000}") long chatDeadlineMs,
       @Value("${ai.openrouter.read-timeout-ms:25000}") long readTimeoutMs) {
     this(
@@ -127,7 +130,8 @@ public class MotorSpringAi implements MotorIa {
         knowledgeStore,
         contextoService,
         precos,
-        extracaoLegado,
+        extracaoService,
+        extracaoSpringAi,
         chatDeadlineMs,
         readTimeoutMs);
   }
@@ -143,7 +147,8 @@ public class MotorSpringAi implements MotorIa {
       AiKnowledgeStore knowledgeStore,
       AiContextoService contextoService,
       PrecosIa precos,
-      IaExtracaoService extracaoLegado,
+      IaExtracaoService extracaoService,
+      ExtracaoSpringAi extracaoSpringAi,
       long chatDeadlineMs,
       long readTimeoutMs) {
     this.chatClient = chatClient;
@@ -155,7 +160,8 @@ public class MotorSpringAi implements MotorIa {
     this.knowledgeStore = knowledgeStore;
     this.contextoService = contextoService;
     this.precos = precos;
-    this.extracaoLegado = extracaoLegado;
+    this.extracaoService = extracaoService;
+    this.extracaoSpringAi = extracaoSpringAi;
     this.chatDeadlineMs = chatDeadlineMs;
     this.readTimeoutMs = readTimeoutMs;
   }
@@ -175,11 +181,16 @@ public class MotorSpringAi implements MotorIa {
     return NOME;
   }
 
-  /** Fase 4: a extração de PDF segue no motor legado (a fase 5 traz o motor Spring AI). */
+  /**
+   * Extração de PDF pelo Spring AI: chunks, prompt, validação campo a campo (rejeitados), fatura e
+   * registro de uso do {@link IaExtracaoService}; a chamada e a cascata, do {@link
+   * ExtracaoSpringAi} (temperatura 0 e max tokens da configuração da extração).
+   */
   @Override
   public IaExtracaoService.ResultadoExtracao extrair(
       String textoSanitizado, List<String> categoriasTenant, String empresaId, Long usuarioId) {
-    return extracaoLegado.extrair(textoSanitizado, categoriasTenant, empresaId, usuarioId);
+    return extracaoService.extrair(
+        textoSanitizado, categoriasTenant, empresaId, usuarioId, extracaoSpringAi);
   }
 
   @Override

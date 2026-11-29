@@ -177,6 +177,11 @@ public class AiClient {
     INDETERMINADO
   }
 
+  /** Último recurso das cascatas (ai.openrouter.modelos-reserva; vazio = desligado). */
+  public List<String> modelosReserva() {
+    return List.copyOf(modelosReserva);
+  }
+
   /** Modelos do chat (cascata + reserva), sem repetição, na ordem de uso. */
   public List<String> modelosDaCascata() {
     java.util.LinkedHashSet<String> todos = new java.util.LinkedHashSet<>(modelos);
