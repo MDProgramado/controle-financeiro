@@ -63,6 +63,39 @@ class AiContextoServiceTest {
   }
 
   @Test
+  @DisplayName(
+      "contexto traz também o resumo por categoria do mês anterior (só nome e total), separado do"
+          + " mês atual")
+  void categoriasDoMesAnterior() {
+    java.time.LocalDate inicioAtual =
+        java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).withDayOfMonth(1);
+    java.time.LocalDate inicioAnterior = inicioAtual.minusMonths(1);
+    DashboardRepository dashboard = dashboard();
+    when(dashboard.breakdownSaida(eq(1L), eq(7L), eq(inicioAtual), any()))
+        .thenReturn(List.of(new CategoryExpense(1L, "Mercado", new BigDecimal("700.00"))));
+    when(dashboard.breakdownSaida(eq(1L), eq(7L), eq(inicioAnterior), any()))
+        .thenReturn(List.of(new CategoryExpense(3L, "Lazer", new BigDecimal("700.00"))));
+    when(dashboard.breakdownEntrada(eq(1L), eq(7L), eq(inicioAnterior), any()))
+        .thenReturn(List.of(new CategoryExpense(2L, "Salário", new BigDecimal("5000.00"))));
+
+    String contexto = new AiContextoService(dashboard).montarContexto(1L, 7L);
+
+    String nomeAnterior =
+        inicioAnterior
+            .getMonth()
+            .getDisplayName(
+                java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag("pt-BR"));
+    int secaoAnterior = contexto.indexOf("Categorias no mês anterior (" + nomeAnterior);
+    assertThat(secaoAnterior).as("seção do mês anterior").isPositive();
+    String anterior = contexto.substring(secaoAnterior);
+    assertThat(anterior)
+        .contains("- SAIDA R$ 700,00 em Lazer")
+        .contains("- ENTRADA R$ 5.000,00 em Salário")
+        .doesNotContain("Mercado");
+    assertThat(contexto.substring(0, secaoAnterior)).doesNotContain("Lazer");
+  }
+
+  @Test
   @DisplayName("prompt não contém descrições de lançamentos nem e-mail/telefone do usuário")
   void promptSemDadosPessoais() {
     SecurityContextHolder.getContext()
