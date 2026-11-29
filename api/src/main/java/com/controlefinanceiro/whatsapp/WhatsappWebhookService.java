@@ -109,8 +109,9 @@ public class WhatsappWebhookService {
           if (value == null) continue;
           List<Map<String, Object>> messages = asMapList(value.get("messages"));
           if (messages == null) continue;
+          Map<String, String> userIdPorWaId = userIdsDosContatos(value);
           for (Map<String, Object> message : messages) {
-            processarMensagem(message);
+            processarMensagem(message, userIdPorWaId);
           }
         }
       }
@@ -157,7 +158,23 @@ public class WhatsappWebhookService {
     return result;
   }
 
-  private void processarMensagem(Map<String, Object> message) {
+  /** contacts[]: wa_id → user_id (o user_id da Meta, quando vier). */
+  private Map<String, String> userIdsDosContatos(Map<String, Object> value) {
+    Map<String, String> porWaId = new HashMap<>();
+    List<Map<String, Object>> contatos = asMapList(value.get("contacts"));
+    if (contatos != null) {
+      for (Map<String, Object> c : contatos) {
+        if (c.get("wa_id") instanceof String waId
+            && c.get("user_id") instanceof String userId
+            && !userId.isBlank()) {
+          porWaId.put(waId, userId.trim());
+        }
+      }
+    }
+    return porWaId;
+  }
+
+  private void processarMensagem(Map<String, Object> message, Map<String, String> userIdPorWaId) {
     String messageId = (String) message.get("id");
     // Idempotência: reserva o message_id ANTES de processar (INSERT ... ON CONFLICT DO NOTHING na
     // constraint UNIQUE). Outra entrega da mesma mensagem, mesmo concorrente, para aqui.
@@ -165,7 +182,7 @@ public class WhatsappWebhookService {
       return;
     }
     try {
-      processarMensagemReservada(messageId, message);
+      processarMensagemReservada(messageId, message, userIdPorWaId);
     } catch (RuntimeException e) {
       LOG.error(
           "Erro ao processar mensagem WhatsApp: messageId={} erro={}",
@@ -175,7 +192,8 @@ public class WhatsappWebhookService {
     }
   }
 
-  private void processarMensagemReservada(String messageId, Map<String, Object> message) {
+  private void processarMensagemReservada(
+      String messageId, Map<String, Object> message, Map<String, String> userIdPorWaId) {
     String from = (String) message.get("from");
     Map<String, Object> text = asStringMap(message.get("text"));
     String corpo = text == null ? null : (String) text.get("body");
@@ -202,6 +220,11 @@ public class WhatsappWebhookService {
 
     Long empresaId = telefone.getEmpresa().getId();
     Long usuarioId = telefone.getUsuario().getId();
+
+    String metaUserId = userIdPorWaId.get(from);
+    if (metaUserId != null && !metaUserId.equals(telefone.getMetaUserId())) {
+      telefoneRepository.atualizarMetaUserId(telefone.getId(), metaUserId);
+    }
 
     if (button != null) {
       processarConfirmacaoBotao(messageId, from, payloadBtn, empresaId, usuarioId);

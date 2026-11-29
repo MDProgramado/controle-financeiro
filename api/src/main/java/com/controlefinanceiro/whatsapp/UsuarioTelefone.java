@@ -46,6 +46,18 @@ public class UsuarioTelefone {
   @Column(nullable = false)
   private boolean ativo = true;
 
+  /** user_id do contato da Meta (contacts[].user_id), quando vier; ainda não usado como chave. */
+  @Column(name = "meta_user_id", length = 128)
+  private String metaUserId;
+
+  public String getMetaUserId() {
+    return metaUserId;
+  }
+
+  public void setMetaUserId(String metaUserId) {
+    this.metaUserId = metaUserId;
+  }
+
   @PrePersist
   void aoPersistir() {
     if (criadoEm == null) {

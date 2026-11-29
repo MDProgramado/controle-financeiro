@@ -39,6 +39,14 @@ public interface UsuarioTelefoneRepository extends JpaRepository<UsuarioTelefone
 
   Optional<UsuarioTelefone> findFirstByUsuarioIdAndAtivoTrue(Long usuarioId);
 
+  /** Guarda o user_id do contato da Meta, só quando ainda não está gravado com esse valor. */
+  @org.springframework.transaction.annotation.Transactional
+  @org.springframework.data.jpa.repository.Modifying
+  @Query(
+      "update UsuarioTelefone t set t.metaUserId = :metaUserId where t.id = :id"
+          + " and (t.metaUserId is null or t.metaUserId <> :metaUserId)")
+  int atualizarMetaUserId(@Param("id") Long id, @Param("metaUserId") String metaUserId);
+
   @Query("select t from UsuarioTelefone t where t.empresa.id = :empresaId and t.ativo = true")
   java.util.List<UsuarioTelefone> findByEmpresaIdAndAtivoTrue(@Param("empresaId") Long empresaId);
 }

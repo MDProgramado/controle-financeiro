@@ -567,6 +567,39 @@ class WhatsappConfirmacaoIntegrationTest {
   }
 
   @Test
+  void guardaOUserIdDoContatoDaMetaQuandoVemNoWebhook() throws Exception {
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(
+            new com.controlefinanceiro.ai.AiResponse(
+                "esclarecimento",
+                "Qual foi o valor?",
+                java.util.List.of(),
+                null,
+                java.util.List.of(),
+                java.util.List.of()));
+    String messageId = "wamid-user-id-1";
+    String payload =
+        ("{\"entry\":[{\"changes\":[{\"value\":{\"contacts\":[{\"profile\":{\"name\":\"Maria\"},"
+                + "\"wa_id\":\"%s\",\"user_id\":\"BR.1234567890\"}],"
+                + "\"messages\":[{\"id\":\"%s\",\"from\":\"%s\",\"type\":\"text\","
+                + "\"text\":{\"body\":\"gastei\"}}]}}]}]}")
+            .formatted(FROM, messageId, FROM);
+
+    webhookService.processarWebhook(payload, "sig");
+
+    aguardarResultado(messageId, "ESCLARECIMENTO");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT meta_user_id FROM usuario_telefone WHERE id = ?", String.class, telefoneId))
+        .isEqualTo("BR.1234567890");
+  }
+
+  @Test
   void fromSemONoveReconheceTelefoneCadastradoComONove() throws Exception {
     Long pendenciaId = criarPendencia();
     String messageId = "wamid-sem-nove-1";
