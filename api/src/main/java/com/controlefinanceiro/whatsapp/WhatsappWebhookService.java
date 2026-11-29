@@ -143,10 +143,23 @@ public class WhatsappWebhookService {
 
   private void processarMensagem(Map<String, Object> message) {
     String messageId = (String) message.get("id");
-    if (messageId == null || mensagemRepository.existsByMessageId(messageId)) {
+    // Idempotência: reserva o message_id ANTES de processar (INSERT ... ON CONFLICT DO NOTHING na
+    // constraint UNIQUE). Outra entrega da mesma mensagem, mesmo concorrente, para aqui.
+    if (messageId == null || mensagemRepository.reservar(messageId) == 0) {
       return;
     }
+    try {
+      processarMensagemReservada(messageId, message);
+    } catch (RuntimeException e) {
+      LOG.error(
+          "Erro ao processar mensagem WhatsApp: messageId={} erro={}",
+          messageId,
+          LogRedacao.mensagem(e));
+      registrarMensagem(messageId, "ERRO");
+    }
+  }
 
+  private void processarMensagemReservada(String messageId, Map<String, Object> message) {
     String from = (String) message.get("from");
     Map<String, Object> text = asStringMap(message.get("text"));
     String corpo = text == null ? null : (String) text.get("body");
@@ -493,12 +506,10 @@ public class WhatsappWebhookService {
     return "R$ " + formato.format(valor.setScale(2, java.math.RoundingMode.HALF_EVEN));
   }
 
+  /** Resultado final da mensagem (atualiza a reserva EM_PROCESSAMENTO ou cria a linha). */
   private void registrarMensagem(String messageId, String resultado) {
-    if (messageId != null && !mensagemRepository.existsByMessageId(messageId)) {
-      WhatsappMensagemProcessada m = new WhatsappMensagemProcessada();
-      m.setMessageId(messageId);
-      m.setResultado(resultado);
-      mensagemRepository.save(m);
+    if (messageId != null) {
+      mensagemRepository.registrarResultado(messageId, resultado);
     }
   }
 

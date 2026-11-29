@@ -402,6 +402,57 @@ class WhatsappConfirmacaoIntegrationTest {
   }
 
   @Test
+  void mesmoMessageIdEmDuasEntregasConcorrentesChamaOMotorUmaVezSo() throws Exception {
+    // A Meta reentrega o webhook; duas entregas da mesma mensagem ao mesmo tempo. O motor demora
+    // (como a IA de verdade): sem reservar o message_id no início, as duas passavam.
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenAnswer(
+            inv -> {
+              Thread.sleep(500);
+              return new com.controlefinanceiro.ai.AiResponse(
+                  "esclarecimento",
+                  "Qual foi o valor?",
+                  java.util.List.of(),
+                  null,
+                  java.util.List.of(),
+                  java.util.List.of());
+            });
+    String messageId = "wamid-dup-concorrente-1";
+    CyclicBarrier barreira = new CyclicBarrier(2);
+    List<Throwable> erros = Collections.synchronizedList(new ArrayList<>());
+    Runnable entrega =
+        () -> {
+          try {
+            barreira.await();
+            webhookService.processarWebhook(payloadTexto(messageId, FROM, "gastei"), "sig");
+          } catch (Exception e) {
+            erros.add(e);
+          }
+        };
+    Thread a = new Thread(entrega);
+    Thread b = new Thread(entrega);
+    a.start();
+    b.start();
+    a.join();
+    b.join();
+
+    aguardarResultado(messageId, "ESCLARECIMENTO");
+    Thread.sleep(1500); // tempo para uma segunda execução, se houvesse
+    assertThat(erros).isEmpty();
+    verify(aiService, org.mockito.Mockito.times(1))
+        .processar(
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
   void fromSemONoveReconheceTelefoneCadastradoComONove() throws Exception {
     Long pendenciaId = criarPendencia();
     String messageId = "wamid-sem-nove-1";
@@ -476,7 +527,8 @@ class WhatsappConfirmacaoIntegrationTest {
     while (System.nanoTime() < limite) {
       Integer processadas =
           jdbc.queryForObject(
-              "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)",
+              "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)"
+                  + " AND resultado <> 'EM_PROCESSAMENTO'",
               Integer.class,
               primeiro,
               segundo);
@@ -487,7 +539,8 @@ class WhatsappConfirmacaoIntegrationTest {
     }
     Integer processadas =
         jdbc.queryForObject(
-            "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)",
+            "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)"
+                + " AND resultado <> 'EM_PROCESSAMENTO'",
             Integer.class,
             primeiro,
             segundo);

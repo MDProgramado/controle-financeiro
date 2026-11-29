@@ -133,10 +133,9 @@ class WhatsappProprioUsuarioTest {
   }
 
   private String resultadoRegistrado() {
-    ArgumentCaptor<WhatsappMensagemProcessada> captor =
-        ArgumentCaptor.forClass(WhatsappMensagemProcessada.class);
-    verify(mensagemRepository).save(captor.capture());
-    return captor.getValue().getResultado();
+    ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+    verify(mensagemRepository).registrarResultado(eq("wamid-1"), captor.capture());
+    return captor.getValue();
   }
 
   private static Usuario usuario(Long id, Empresa empresa, boolean ativo) {
