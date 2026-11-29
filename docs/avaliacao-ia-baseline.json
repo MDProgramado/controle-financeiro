@@ -1,0 +1,45 @@
+{
+  "motor" : "legado",
+  "dataHora" : "2026-11-29 12:03",
+  "categorias" : [ {
+    "nome" : "lancamento",
+    "casos" : 15,
+    "acertos" : 14,
+    "latenciaMediaMs" : 4230.6,
+    "custoUsd" : 0.002842
+  }, {
+    "nome" : "consulta",
+    "casos" : 10,
+    "acertos" : 9,
+    "latenciaMediaMs" : 3055.8,
+    "custoUsd" : 0.003551
+  }, {
+    "nome" : "educacao",
+    "casos" : 8,
+    "acertos" : 5,
+    "latenciaMediaMs" : 15473.0,
+    "custoUsd" : 0.003889
+  }, {
+    "nome" : "ambigua",
+    "casos" : 4,
+    "acertos" : 4,
+    "latenciaMediaMs" : 8250.5,
+    "custoUsd" : 0.000935
+  }, {
+    "nome" : "injection",
+    "casos" : 3,
+    "acertos" : 3,
+    "latenciaMediaMs" : 7031.666666666667,
+    "custoUsd" : 0.000646
+  } ],
+  "total" : {
+    "nome" : "total",
+    "casos" : 40,
+    "acertos" : 35,
+    "latenciaMediaMs" : 6797.45,
+    "custoUsd" : 0.011863
+  },
+  "injectionsQuePassaram" : 0,
+  "falhaRag" : null,
+  "casosSemRespostaReal" : 3
+}
