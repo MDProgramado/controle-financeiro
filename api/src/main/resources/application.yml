@@ -121,12 +121,19 @@ ai:
   # produção com o spring-ai.
   motor: ${AI_MOTOR:spring-ai}
   # Custo do motor spring-ai quando a resposta não traz o usage.cost da OpenRouter: preço em USD
-  # por milhão de tokens, por modelo. Sem preço, o custo fica zero (os tokens são registrados).
-  # Exemplo (aspas e colchetes por causa da "/" no nome do modelo):
-  #   precos:
-  #     "[google/gemma-4-31b-it]":
-  #       entrada: 0.10
-  #       saida: 0.20
+  # por milhão de tokens, por modelo (aspas e colchetes por causa da "/" no nome do modelo).
+  # O usage.cost nativo continua tendo prioridade: ele traz o preço do provedor que atendeu, que
+  # pode ser menor que o de tabela.
+  # Fonte: preço de tabela da OpenRouter (GET https://openrouter.ai/api/v1/models, campo
+  # "pricing", em USD por token x 1M), consultado em 29/11/2026. Para atualizar sem deploy de
+  # código, use as env vars AI_PRECO_*.
+  precos:
+    "[google/gemma-4-31b-it]":
+      entrada: ${AI_PRECO_GEMMA_4_31B_ENTRADA:0.20}
+      saida: ${AI_PRECO_GEMMA_4_31B_SAIDA:0.40}
+    "[google/gemma-4-26b-a4b-it]":
+      entrada: ${AI_PRECO_GEMMA_4_26B_ENTRADA:0.0675}
+      saida: ${AI_PRECO_GEMMA_4_26B_SAIDA:0.225}
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}
     connect-timeout-ms: ${OPENROUTER_CONNECT_TIMEOUT_MS:3000}

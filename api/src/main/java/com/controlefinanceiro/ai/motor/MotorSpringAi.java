@@ -19,6 +19,7 @@ import com.controlefinanceiro.ai.springai.FalhaChamadaIa;
 import com.controlefinanceiro.ai.springai.FerramentasIa;
 import com.controlefinanceiro.ai.springai.OpcoesOpenRouter;
 import com.controlefinanceiro.ai.springai.PrecosIa;
+import com.controlefinanceiro.ai.springai.RegistroUsoAdvisor;
 import com.controlefinanceiro.ai.springai.RespostaAssistente;
 import com.controlefinanceiro.ai.springai.UsoSpringAi;
 import com.controlefinanceiro.importacao.IaExtracaoService;
@@ -36,6 +37,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -102,6 +104,7 @@ public class MotorSpringAi implements MotorIa {
   @Autowired
   public MotorSpringAi(
       ObjectProvider<ChatClient.Builder> chatClientBuilder,
+      ObjectProvider<ToolCallingAdvisor.Builder<?>> loopFerramentas,
       AiClient aiClient,
       OpcoesOpenRouter opcoes,
       FerramentasIa ferramentas,
@@ -119,6 +122,11 @@ public class MotorSpringAi implements MotorIa {
           ChatClient.Builder builder = chatClientBuilder.getIfAvailable();
           if (builder == null) {
             throw new IllegalStateException("Spring AI sem ChatClient (OPENROUTER_API_KEY?)");
+          }
+          // Loop de ferramentas explícito + registro do uso de cada chamada (custo nativo).
+          ToolCallingAdvisor.Builder<?> loop = loopFerramentas.getIfAvailable();
+          if (loop != null) {
+            builder.defaultAdvisors(RegistroUsoAdvisor.doLoopDeFerramentas(loop));
           }
           return builder.build();
         },
@@ -335,7 +343,10 @@ public class MotorSpringAi implements MotorIa {
         : Tentativa.invalida();
   }
 
-  /** Uma chamada ao modelo: registra uso/métricas; falha vira {@link FalhaChamadaIa}. */
+  /**
+   * Uma requisição ao modelo (com o loop de ferramentas): registra uso e métricas de CADA chamada
+   * do loop; falha vira {@link FalhaChamadaIa}.
+   */
   private ChatResponse chamar(
       String modelo,
       int indice,
@@ -345,6 +356,7 @@ public class MotorSpringAi implements MotorIa {
       List<UsoIa> usos) {
     long inicio = System.nanoTime();
     Duration timeout = Duration.ofMillis(Math.min(readTimeoutMs, restanteMs(deadlineNanos)));
+    RegistroUsoAdvisor.Registro registro = new RegistroUsoAdvisor.Registro();
     try {
       ChatResponse resposta =
           cliente()
@@ -352,16 +364,24 @@ public class MotorSpringAi implements MotorIa {
               .messages(mensagens)
               .tools(ferramentas)
               .toolContext(toolContext)
+              .advisors(a -> RegistroUsoAdvisor.registrarEm(a, registro))
               .options(opcoes.builderParaChat(modelo, timeout))
               .call()
               .chatResponse();
-      UsoIa uso = UsoSpringAi.extrair(resposta, OP_CHAT, modelo, precos);
-      usos.add(uso);
-      AiClient.registrarMetricas(
-          meterRegistry,
-          uso,
-          indice > 0 ? "fallback" : "ok",
-          Duration.ofNanos(System.nanoTime() - inicio));
+      String status = indice > 0 ? "fallback" : "ok";
+      List<RegistroUsoAdvisor.Chamada> chamadas = registro.chamadas();
+      if (chamadas.isEmpty()) {
+        // Sem o registro (ChatClient montado sem ele): uso agregado da resposta final.
+        chamadas =
+            List.of(
+                new RegistroUsoAdvisor.Chamada(
+                    resposta, Duration.ofNanos(System.nanoTime() - inicio)));
+      }
+      for (RegistroUsoAdvisor.Chamada chamada : chamadas) {
+        UsoIa uso = UsoSpringAi.extrair(chamada.resposta(), OP_CHAT, modelo, precos);
+        usos.add(uso);
+        AiClient.registrarMetricas(meterRegistry, uso, status, chamada.duracao());
+      }
       return resposta;
     } catch (RuntimeException e) {
       FalhaChamadaIa falha = FalhaChamadaIa.de(e, modelo);
