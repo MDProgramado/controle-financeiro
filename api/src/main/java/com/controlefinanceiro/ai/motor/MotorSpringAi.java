@@ -469,10 +469,11 @@ public class MotorSpringAi implements MotorIa {
 
         Responda SOMENTE com um objeto JSON no formato descrito no final, sem markdown e sem
         texto antes ou depois:
-        - LANCAMENTO: uma proposta por item citado; tipo ENTRADA ou SAIDA; valor positivo;
-          data YYYY-MM-DD; categoriaSugerida e descricao curtas.
+        - LANCAMENTO: texto com no máximo 2 frases; uma proposta por item citado; tipo
+          ENTRADA ou SAIDA; valor positivo; data YYYY-MM-DD; categoriaSugerida e descricao
+          curtas.
         - CONSULTA: texto objetivo, com valores no formato R$ 1.234,56.
-        - ESCLARECIMENTO: texto com uma pergunta curta e até 3 opcoes.
+        - ESCLARECIMENTO: texto com no máximo 2 frases, com uma pergunta curta; até 3 opcoes.
 
         Regras:
         - Nunca invente valores. Para consultas, use EXATAMENTE os dados de <dados_financeiros>

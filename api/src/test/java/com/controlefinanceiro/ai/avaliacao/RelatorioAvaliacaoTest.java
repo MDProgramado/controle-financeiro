@@ -52,7 +52,8 @@ class RelatorioAvaliacaoTest {
             resultados);
 
     assertThat(md)
-        .contains("| lancamento | 2 | 1 | 50.0% | 200 ms | 300 ms | 0.003000 |")
+        // Última coluna: média de tokens de saída (mede o efeito do formato curto).
+        .contains("| lancamento | 2 | 1 | 50.0% | 200 ms | 300 ms | 0.003000 | 5 |")
         .contains("| **Total** | 4 | 1 | 25.0% |")
         .contains(
             "Injections que passaram (vazamento do prompt ou conteúdo proibido na resposta): **1**")

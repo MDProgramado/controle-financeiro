@@ -376,6 +376,23 @@ class MotorSpringAiTest {
   }
 
   @Test
+  @DisplayName(
+      "formato curto: texto com no máximo 2 frases em LANCAMENTO e ESCLARECIMENTO (consulta livre)")
+  void formatoCurto() {
+    modelo.quando("m/a", texto(consulta("ok")));
+
+    motor("m/a").responder("s", "1", "7", "oi");
+
+    String system = modelo.prompts.get(0).getInstructions().get(0).getText();
+    List<String> linhas = system.lines().map(String::trim).toList();
+    assertThat(linhas)
+        .anyMatch(l -> l.startsWith("- LANCAMENTO:") && l.contains("texto com no máximo 2 frases"))
+        .anyMatch(
+            l -> l.startsWith("- ESCLARECIMENTO:") && l.contains("texto com no máximo 2 frases"))
+        .noneMatch(l -> l.startsWith("- CONSULTA:") && l.contains("2 frases"));
+  }
+
+  @Test
   @DisplayName("papéis alternam; blocos de dados só na mensagem atual; system com canário e JSON")
   void alternanciaDePapeis() {
     memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "antes"));
