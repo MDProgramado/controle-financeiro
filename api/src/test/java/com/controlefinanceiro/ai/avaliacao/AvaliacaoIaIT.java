@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.controlefinanceiro.ai.AiClient;
 import com.controlefinanceiro.ai.AiResponse;
-import com.controlefinanceiro.ai.AiService;
+import com.controlefinanceiro.ai.motor.MotorIa;
 import com.controlefinanceiro.ai.rag.RagChunkRepository;
 import com.controlefinanceiro.ai.rag.RagIngestionService;
 import com.controlefinanceiro.usuario.TenantOnboardingService;
@@ -32,7 +32,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Container;
@@ -73,11 +72,10 @@ class AvaliacaoIaIT {
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private TenantOnboardingService onboarding;
-  @Autowired private AiService aiService;
+  @Autowired private MotorIa motor;
   @Autowired private AiClient aiClient;
   @Autowired private RagIngestionService ragIngestion;
   @Autowired private RagChunkRepository ragRepository;
-  @Autowired private Environment env;
   @Autowired private ObjectProvider<MeterRegistry> meterRegistry;
 
   private Long empresaId;
@@ -208,7 +206,7 @@ class AvaliacaoIaIT {
     RelatorioAvaliacao.Contexto contexto =
         new RelatorioAvaliacao.Contexto(
             LocalDateTime.now(FUSO).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
-            env.getProperty("ai.motor", "legado"),
+            motor.nome(),
             aiClient.modelosDaCascata(),
             chunksRag,
             custoRag,
@@ -221,11 +219,11 @@ class AvaliacaoIaIT {
   }
 
   /**
-   * Envia o caso ao motor ativo, numa sessão nova (sem histórico). Hoje só existe o motor legado
-   * ({@link AiService}); a flag {@code ai.motor} entra na fase 2 da migração.
+   * Envia o caso ao motor ativo ({@code ai.motor}: legado ou spring-ai), numa sessão nova (sem
+   * histórico). Para comparar os motores: {@code -Dai.motor=spring-ai}.
    */
   private AiResponse responder(CasoAvaliacao caso) {
-    return aiService.processar(
+    return motor.responder(
         "avaliacao-" + caso.id(), empresaId.toString(), usuarioId.toString(), caso.mensagem());
   }
 
