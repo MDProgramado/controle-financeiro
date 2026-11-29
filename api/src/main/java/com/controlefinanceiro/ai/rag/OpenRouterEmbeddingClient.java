@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -88,14 +87,7 @@ public class OpenRouterEmbeddingClient implements EmbeddingClient {
     long inicio = System.nanoTime();
     String json;
     try {
-      json =
-          restClient
-              .post()
-              .uri("/embeddings")
-              .contentType(MediaType.APPLICATION_JSON)
-              .body(corpo)
-              .retrieve()
-              .body(String.class);
+      json = OpenRouterHttp.postar(restClient, "/embeddings", corpo);
     } catch (org.springframework.web.client.ResourceAccessException e) {
       metricas(UsoIa.falha(OP_EMBEDDING, modelo), "timeout", inicio);
       throw e;

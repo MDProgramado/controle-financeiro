@@ -588,15 +588,12 @@ public class AiClient {
     return corpo;
   }
 
-  /** Executa a chamada HTTP devolvendo o corpo bruto da OpenRouter. */
+  /**
+   * Executa a chamada HTTP devolvendo o corpo bruto da OpenRouter. Timeout lendo o corpo também
+   * chega como {@link ResourceAccessException} (ver {@link OpenRouterHttp#postar}).
+   */
   private String chamar(Map<String, Object> corpo) {
-    return restClient
-        .post()
-        .uri("/chat/completions")
-        .contentType(new MediaType("application", "json"))
-        .body(java.util.Objects.requireNonNull(corpo))
-        .retrieve()
-        .body(String.class);
+    return OpenRouterHttp.postar(restClient, "/chat/completions", corpo);
   }
 
   private String extrairConteudo(String json, String etapa) {

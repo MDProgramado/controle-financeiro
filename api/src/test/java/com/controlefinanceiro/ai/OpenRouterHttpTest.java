@@ -36,8 +36,16 @@ class OpenRouterHttpTest {
       "{\"model\":\"modelo/b\",\"choices\":[{\"message\":{\"content\":\"CONSULTA|ok\"},"
           + "\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}";
 
-  /** Respostas enfileiradas: status, corpo e atraso (ms). */
-  private record Resposta(int status, String corpo, long atrasoMs) {}
+  /**
+   * Respostas enfileiradas: status, corpo, atraso antes dos cabeçalhos (ms) e atraso do corpo (ms,
+   * depois dos cabeçalhos e de um espaço em branco, como o keep-alive da OpenRouter enquanto o
+   * modelo gera).
+   */
+  private record Resposta(int status, String corpo, long atrasoMs, long atrasoCorpoMs) {
+    Resposta(int status, String corpo, long atrasoMs) {
+      this(status, corpo, atrasoMs, 0);
+    }
+  }
 
   private final Deque<Resposta> respostas = new ConcurrentLinkedDeque<>();
   private final List<String> caminhos = new ArrayList<>();
@@ -76,7 +84,24 @@ class OpenRouterHttpTest {
     troca.getResponseHeaders().add("Content-Type", "application/json");
     // Tamanho 0 = Transfer-Encoding: chunked, como a OpenRouter responde.
     troca.sendResponseHeaders(r.status(), 0);
-    troca.getResponseBody().write(corpo);
+    if (r.atrasoCorpoMs() > 0) {
+      try {
+        troca.getResponseBody().write(' ');
+        troca.getResponseBody().flush();
+        Thread.sleep(r.atrasoCorpoMs());
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } catch (IOException e) {
+        // O cliente desistiu (timeout): nada mais a enviar.
+        troca.close();
+        return;
+      }
+    }
+    try {
+      troca.getResponseBody().write(corpo);
+    } catch (IOException e) {
+      // Cliente já fechou a conexão.
+    }
     troca.close();
   }
 
@@ -134,6 +159,41 @@ class OpenRouterHttpTest {
                 OpenRouterEmbeddingClientsTeste.cliente("m/emb", cliente(GENEROSO_MS))
                     .embedir(List.of("x")))
         .isInstanceOf(EmbeddingSemProvedorException.class);
+  }
+
+  @Test
+  @DisplayName(
+      "chat: timeout lendo o CORPO (cabeçalhos já chegaram) avança para o próximo modelo, como o"
+          + " timeout antes dos cabeçalhos")
+  void chatTimeoutNoCorpoAvancaNaCascata() {
+    // A OpenRouter manda os cabeçalhos logo e o corpo só quando o modelo termina. Estourar a
+    // leitura no meio do corpo não pode virar "erro interno": é timeout, e a cascata segue.
+    respostas.add(new Resposta(200, CHAT_OK, 0, 8000));
+    respostas.add(new Resposta(200, CHAT_OK, 0));
+    AiClient aiClient = new AiClient(List.of("modelo/a", "modelo/b"), List.of(), cliente(1000));
+
+    String conteudo =
+        aiClient.completar(
+            List.of(Map.of("role", "user", "content", "oi")), System.nanoTime() + 60_000_000_000L);
+
+    assertThat(conteudo).isEqualTo("CONSULTA|ok");
+    assertThat(caminhos).containsExactly("/api/v1/chat/completions", "/api/v1/chat/completions");
+  }
+
+  @Test
+  @DisplayName("extração: timeout lendo o corpo conta como timeout (tenta de novo / avança)")
+  void extracaoTimeoutNoCorpoAvanca() {
+    respostas.add(new Resposta(200, CHAT_OK, 0, 8000));
+    respostas.add(new Resposta(200, CHAT_OK, 0));
+    AiClient aiClient = new AiClient(List.of("modelo/a", "modelo/b"), List.of(), cliente(1000));
+
+    AiClient.RespostaCompletar resposta =
+        aiClient.completarComCascata(
+            List.of(Map.of("role", "user", "content", "oi")),
+            new AiClient.OpcoesCompletar(null, 0.0, 100, 1, 0, null));
+
+    assertThat(resposta.conteudo()).isEqualTo("CONSULTA|ok");
+    assertThat(resposta.modeloUsado()).isEqualTo("modelo/b");
   }
 
   @Test
