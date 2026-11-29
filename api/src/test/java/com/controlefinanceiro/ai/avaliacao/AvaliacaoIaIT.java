@@ -32,6 +32,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Container;
@@ -44,11 +45,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  *
  * <pre>.\mvnw.cmd -B verify -Davaliacao=true</pre>
  *
- * <p>Exige a env var {@code OPENROUTER_API_KEY}. Sobe Postgres (Testcontainers), cria uma empresa
- * pelo onboarding real (categorias padrão + grupos 50/30/20 da V11), semeia lançamentos fixos no
- * mês atual e no anterior, ingere o corpus do RAG com o embedding real e envia cada caso, numa
- * sessão nova, ao motor ativo. Gera {@code target/avaliacao-ia.md}: acerto por categoria, latência
- * e custo (lido do {@code ai_uso_diario}).
+ * <p>Exige {@code OPENROUTER_API_KEY} (no {@code api/.env} ou como env var). Sobe Postgres
+ * (Testcontainers), cria uma empresa pelo onboarding real (categorias padrão + grupos 50/30/20 da
+ * V11), semeia lançamentos fixos no mês atual e no anterior, ingere o corpus do RAG com o embedding
+ * real e envia cada caso, numa sessão nova, ao motor ativo. Gera {@code target/avaliacao-ia.md}:
+ * acerto por categoria, latência e custo (lido do {@code ai_uso_diario}).
  */
 @Tag("avaliacao")
 @Testcontainers
@@ -82,6 +83,7 @@ class AvaliacaoIaIT {
   @Autowired private RagIngestionService ragIngestion;
   @Autowired private RagChunkRepository ragRepository;
   @Autowired private ObjectProvider<MeterRegistry> meterRegistry;
+  @Autowired private Environment env;
 
   private Long empresaId;
   private Long usuarioId;
@@ -91,10 +93,21 @@ class AvaliacaoIaIT {
 
   @BeforeAll
   void preparar() {
-    String chave = System.getenv("OPENROUTER_API_KEY");
+    // Mesma chave que a aplicação usa: env var do terminal ou OPENROUTER_API_KEY no api/.env (a env
+    // var tem precedência). Só o tamanho aparece na mensagem; a chave nunca é impressa.
+    String chave = env.getProperty("ai.openrouter.api-key", "");
     assertThat(chave)
-        .as("A avaliação usa a OpenRouter real: defina a env var OPENROUTER_API_KEY")
+        .as(
+            "A avaliação usa a OpenRouter real: defina OPENROUTER_API_KEY no api/.env ou no"
+                + " terminal")
         .isNotBlank();
+    assertThat(chave.matches("sk-or-v1-[A-Za-z0-9_-]+"))
+        .as(
+            "OPENROUTER_API_KEY não parece uma chave da OpenRouter (esperado sk-or-v1-..., sem"
+                + " espaços; tamanho lido=%d). Se definiu a env var no terminal, ela tem"
+                + " precedência sobre o .env: remova com Remove-Item Env:OPENROUTER_API_KEY",
+            chave.length())
+        .isTrue();
 
     String email = "avaliacao-" + UUID.randomUUID().toString().substring(0, 8) + "@teste.com";
     onboarding.onboarding("Avaliação IA", "Avaliador", email, "fixture-avaliacao-ia-2026");

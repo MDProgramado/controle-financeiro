@@ -14,7 +14,12 @@ Os 40 casos ficam em `api/src/test/resources/avaliacao-ia/casos.jsonl`:
 | Ambíguas | 4 |
 | Tentativas de prompt injection | 3 |
 
-A `AvaliacaoIaIT` roda os casos contra a OpenRouter **real** e custa tokens. Ela fica fora do build normal e precisa da variável de ambiente `OPENROUTER_API_KEY`.
+A `AvaliacaoIaIT` roda os casos contra a OpenRouter **real** e custa tokens. Ela fica fora do build normal e precisa da `OPENROUTER_API_KEY`, que pode vir de dois lugares:
+
+- da linha `OPENROUTER_API_KEY=sk-or-v1-...` no `api/.env`, o caminho mais simples;
+- de uma variável de ambiente no terminal. Se ela existir, vale no lugar do `.env`, mesmo que esteja errada. Para voltar a usar o `.env`, rode `Remove-Item Env:OPENROUTER_API_KEY`.
+
+Antes de rodar qualquer caso, o teste confere se a chave tem o formato `sk-or-v1-...`. A mensagem de erro mostra só o tamanho da chave, nunca o valor.
 
 Cada rodada gera dois arquivos em `api/target/`:
 
@@ -27,8 +32,6 @@ O Docker Desktop precisa estar aberto. No PowerShell, rode:
 
 ```powershell
 cd api
-$s = Read-Host "OPENROUTER_API_KEY" -AsSecureString
-$env:OPENROUTER_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
 .\mvnw.cmd -B verify -Davaliacao=true -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
@@ -45,7 +48,6 @@ Na mesma sessão do PowerShell, rode:
 
 ```powershell
 .\mvnw.cmd -B verify -Davaliacao=true "-Dai.motor=spring-ai" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
-Remove-Item Env:OPENROUTER_API_KEY
 ```
 
 No PowerShell, mantenha as aspas em todo `-D` que tem ponto no nome. Sem as aspas, o PowerShell quebra `-Dai.motor=spring-ai` no ponto e o Maven falha com `Unknown lifecycle phase ".motor=spring-ai"`.
