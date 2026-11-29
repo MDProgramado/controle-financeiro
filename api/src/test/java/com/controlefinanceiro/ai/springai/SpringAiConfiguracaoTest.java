@@ -40,6 +40,11 @@ class SpringAiConfiguracaoTest {
 
     assertThat(no(raiz, "spring", "ai", "retry").get("max-attempts")).isEqualTo(1);
 
+    // Fase 3: limite de chamadas de ferramenta por turno.
+    Map<String, Object> limites = no(raiz, "spring", "ai", "tools", "limits");
+    assertThat(limites.get("max-total-tool-calls")).isEqualTo(3);
+    assertThat(limites.get("max-calls-per-tool-default")).isEqualTo(2);
+
     Map<String, Object> modelos = no(raiz, "spring", "ai", "model");
     assertThat(modelos.get("embedding")).isEqualTo("none");
     assertThat(modelos.get("image")).isEqualTo("none");

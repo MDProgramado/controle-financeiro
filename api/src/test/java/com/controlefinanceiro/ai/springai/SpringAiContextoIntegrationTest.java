@@ -41,4 +41,16 @@ class SpringAiContextoIntegrationTest {
     assertThat(contexto.getBeanNamesForType(com.controlefinanceiro.ai.rag.EmbeddingClient.class))
         .containsExactly("openRouterEmbeddingClient");
   }
+
+  @Test
+  @DisplayName("fase 3: exceções das ferramentas passam pelo nosso processador; tools registradas")
+  void ferramentasNativas() {
+    assertThat(
+            contexto.getBean(
+                org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor.class))
+        .isInstanceOf(ProcessadorExcecaoFerramentas.class);
+    assertThat(contexto.getBean(org.springframework.ai.model.tool.ToolCallingManager.class))
+        .isNotNull();
+    assertThat(contexto.getBean(FerramentasIa.class)).isNotNull();
+  }
 }

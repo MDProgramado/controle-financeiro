@@ -55,6 +55,12 @@ spring:
       timeout: ${ai.openrouter.read-timeout-ms}ms
     retry:
       max-attempts: 1
+    # Ferramentas nativas (@Tool, motor spring-ai): no máximo 3 chamadas por turno e 2 por
+    # ferramenta. Ao atingir o limite o usuário recebe o esclarecimento atual (FerramentasIa).
+    tools:
+      limits:
+        max-total-tool-calls: 3
+        max-calls-per-tool-default: 2
     # Só o chat. O RAG mantém o OpenRouterEmbeddingClient próprio (com embedding-zdr).
     model:
       embedding: none
