@@ -66,7 +66,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Testcontainers
 @AutoConfigureTestRestTemplate
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Os stubs do AiClient seguem o motor legado (padrão até a fase 6). Por isso o motor fica fixado
+// em ai.motor=legado (rollback AI_MOTOR=legado). A extração do spring-ai é coberta em
+// ExtracaoDoisMotoresTest.
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "ai.motor=legado")
 class ImportacaoPdfIntegrationTest {
 
   @Container @ServiceConnection

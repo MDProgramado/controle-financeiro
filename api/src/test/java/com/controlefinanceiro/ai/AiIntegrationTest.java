@@ -32,10 +32,17 @@ import tools.jackson.databind.ObjectMapper;
  * Testes de integração do endpoint POST /api/ai/chat (Prompt 5/6 — fase IA). Testa a interpretação
  * de intents (lancamento/consulta/esclarecimento), a persistência de histórico na memória e a
  * não-exposição do empresa_id (R3 gate).
+ *
+ * <p>Os stubs do {@link AiClient} usam o protocolo de pipes do motor legado, que deixou de ser o
+ * padrão na fase 6. Por isso o motor fica fixado em {@code ai.motor=legado}: estes testes cobrem o
+ * rollback ({@code AI_MOTOR=legado}). O motor spring-ai tem cobertura própria em {@code
+ * MotorSpringAiTest} e {@code MotorSpringAiContextoIntegrationTest}.
  */
 @Testcontainers
 @AutoConfigureTestRestTemplate
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "ai.motor=legado")
 class AiIntegrationTest {
 
   @Container @ServiceConnection

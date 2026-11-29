@@ -17,11 +17,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Fase 2: com o Spring AI instalado e SEM OPENROUTER_API_KEY (como nos testes e num deploy sem IA)
- * a aplicação sobe, o motor ativo é o legado e nenhum EmbeddingModel do Spring AI é criado (o RAG
- * mantém o OpenRouterEmbeddingClient próprio, com ZDR).
+ * a aplicação sobe e nenhum EmbeddingModel do Spring AI é criado (o RAG mantém o
+ * OpenRouterEmbeddingClient próprio, com ZDR). Desde a fase 6 o padrão é spring-ai; aqui fica
+ * fixado {@code ai.motor=legado}, o rollback (AI_MOTOR=legado na Render), que precisa continuar
+ * subindo.
  */
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "ai.motor=legado")
 @ActiveProfiles("it")
 class SpringAiContextoIntegrationTest {
 
@@ -32,7 +34,7 @@ class SpringAiContextoIntegrationTest {
   @Autowired private MotorIa motor;
 
   @Test
-  @DisplayName("sobe sem chave, motor legado ativo e sem EmbeddingModel do Spring AI")
+  @DisplayName("rollback (ai.motor=legado): sobe sem chave, legado ativo, sem EmbeddingModel")
   void contexto() {
     assertThat(motor).isInstanceOf(MotorLegado.class);
     assertThat(motor.nome()).isEqualTo("legado");

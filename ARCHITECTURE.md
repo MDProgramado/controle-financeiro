@@ -440,6 +440,7 @@ Cada linha responde: **o que**, **por quê**, **o que foi descartado** e **qual 
 | A38 | ctx único (desvio D-08) | Entregar mais rápido | staging + produção | Preview pode apontar para produção |
 | A39 | `jdbc:` na URL e credenciais fora dela | Duas falhas reais de deploy | URL `postgres://...` | Documentado no topo do `render.yaml` |
 | A40 | Corpus RAG dentro do módulo `api/` | Contexto Docker é `api/` | Copiar da raiz do repo | Corpus mestre em `rag/` continua fora da imagem |
+| A41 | Motor de IA padrão `spring-ai` (Spring AI 2.0), com o legado atrás de `AI_MOTOR` | A avaliação de 40 casos deu 95,0% contra 87,5% do legado, sem piora por categoria e sem injection passando (`docs/avaliacao-ia-spring-ai.md`) | Trocar sem medir, ou remover o legado de uma vez | Rollback é `AI_MOTOR=legado` na Render, sem deploy. O legado só sai depois de pelo menos 2 semanas em produção |
 
 ---
 

@@ -116,7 +116,10 @@ ai:
   # Motor de IA do chat e da extração de PDF: legado (AiClient + protocolo de pipes) ou
   # spring-ai (Spring AI 2.0: saída estruturada e ferramentas @Tool). Valor inválido falha ao
   # subir. Vale para o chat e para a extração de PDF.
-  motor: ${AI_MOTOR:legado}
+  # Padrão spring-ai desde a fase 6 (avaliação: 95,0% vs 87,5% do legado; docs/avaliacao-ia*.md).
+  # Rollback sem deploy: AI_MOTOR=legado na Render. O legado só sai depois de >= 2 semanas em
+  # produção com o spring-ai.
+  motor: ${AI_MOTOR:spring-ai}
   # Custo do motor spring-ai quando a resposta não traz o usage.cost da OpenRouter: preço em USD
   # por milhão de tokens, por modelo. Sem preço, o custo fica zero (os tokens são registrados).
   # Exemplo (aspas e colchetes por causa da "/" no nome do modelo):

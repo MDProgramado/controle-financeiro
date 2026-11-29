@@ -52,6 +52,6 @@ class SpringAiConfiguracaoTest {
     assertThat(no(modelos, "audio").get("speech")).isEqualTo("none");
     assertThat(no(modelos, "audio").get("transcription")).isEqualTo("none");
 
-    assertThat(String.valueOf(no(raiz, "ai").get("motor"))).isEqualTo("${AI_MOTOR:legado}");
+    assertThat(String.valueOf(no(raiz, "ai").get("motor"))).isEqualTo("${AI_MOTOR:spring-ai}");
   }
 }
