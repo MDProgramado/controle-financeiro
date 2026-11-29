@@ -1,0 +1,44 @@
+package com.controlefinanceiro.ai.springai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.controlefinanceiro.ai.motor.MotorIa;
+import com.controlefinanceiro.ai.motor.MotorLegado;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * Fase 2: com o Spring AI instalado e SEM OPENROUTER_API_KEY (como nos testes e num deploy sem IA)
+ * a aplicação sobe, o motor ativo é o legado e nenhum EmbeddingModel do Spring AI é criado (o RAG
+ * mantém o OpenRouterEmbeddingClient próprio, com ZDR).
+ */
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@ActiveProfiles("it")
+class SpringAiContextoIntegrationTest {
+
+  @Container @ServiceConnection
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("pgvector/pgvector:pg16");
+
+  @Autowired private ApplicationContext contexto;
+  @Autowired private MotorIa motor;
+
+  @Test
+  @DisplayName("sobe sem chave, motor legado ativo e sem EmbeddingModel do Spring AI")
+  void contexto() {
+    assertThat(motor).isInstanceOf(MotorLegado.class);
+    assertThat(motor.nome()).isEqualTo("legado");
+    assertThat(contexto.getBeanNamesForType(org.springframework.ai.embedding.EmbeddingModel.class))
+        .isEmpty();
+    assertThat(contexto.getBeanNamesForType(com.controlefinanceiro.ai.rag.EmbeddingClient.class))
+        .containsExactly("openRouterEmbeddingClient");
+  }
+}
