@@ -74,7 +74,7 @@ class LancamentoLoteValidationTest {
 
     LinhaInvalidaException erro =
         org.assertj.core.api.Assertions.catchThrowableOfType(
-            () -> service.processarLote(1L, 7L, lote), LinhaInvalidaException.class);
+            LinhaInvalidaException.class, () -> service.processarLote(1L, 7L, lote));
     assertThat(erro.getIndiceLinha()).isEqualTo(1);
     assertThat(erro).hasMessageContaining("valor é obrigatório");
   }
@@ -88,7 +88,7 @@ class LancamentoLoteValidationTest {
 
     LinhaInvalidaException erro =
         org.assertj.core.api.Assertions.catchThrowableOfType(
-            () -> service.processarLote(1L, 7L, lote), LinhaInvalidaException.class);
+            LinhaInvalidaException.class, () -> service.processarLote(1L, 7L, lote));
     assertThat(erro.getIndiceLinha()).isEqualTo(0);
     assertThat(erro).hasMessageContaining("tipo é obrigatório");
   }
@@ -101,7 +101,7 @@ class LancamentoLoteValidationTest {
 
     LinhaInvalidaException erro =
         org.assertj.core.api.Assertions.catchThrowableOfType(
-            () -> service.processarLote(1L, 7L, lote), LinhaInvalidaException.class);
+            LinhaInvalidaException.class, () -> service.processarLote(1L, 7L, lote));
     assertThat(erro.getIndiceLinha()).isEqualTo(0);
     assertThat(erro).hasMessageContaining("data é obrigatória");
   }

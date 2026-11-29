@@ -154,6 +154,8 @@
             <include>**/*IntegrationTest.java</include>
             <include>**/*MigrationTest.java</include>
           </includes>
+          <!-- Avaliação da IA usa a OpenRouter real (custa tokens): só com -Davaliacao=true -->
+          <excludedGroups>avaliacao</excludedGroups>
           <environmentVariables>
             <SEED_ADMIN_PASSWORD>fixture-somente-testes-it</SEED_ADMIN_PASSWORD>
             <JWT_SECRET>fixture-jwt-somente-testes-it-0123456789abcdef</JWT_SECRET>
@@ -183,4 +185,37 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!--
+      Avaliação da IA (AvaliacaoIaIT, tag "avaliacao") contra a OpenRouter real:
+        .\mvnw.cmd -B verify -Davaliacao=true
+      Exige a env var OPENROUTER_API_KEY. O failsafe roda SÓ a avaliação (as ITs normais
+      continuam no verify sem a flag); o relatório sai em target/avaliacao-ia.md.
+    -->
+    <profile>
+      <id>avaliacao-ia</id>
+      <activation>
+        <property>
+          <name>avaliacao</name>
+          <value>true</value>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <configuration>
+              <includes combine.self="override">
+                <include>**/AvaliacaoIaIT.java</include>
+              </includes>
+              <groups>avaliacao</groups>
+              <excludedGroups combine.self="override">nenhum</excludedGroups>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
