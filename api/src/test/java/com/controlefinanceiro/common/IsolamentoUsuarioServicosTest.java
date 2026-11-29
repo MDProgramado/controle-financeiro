@@ -186,8 +186,10 @@ class IsolamentoUsuarioServicosTest {
 
     verify(dashboard, times(2)).totalEntradas(eq(EMPRESA), eq(USUARIO), any(), any());
     verify(dashboard, times(2)).totalSaidas(eq(EMPRESA), eq(USUARIO), any(), any());
-    verify(dashboard).breakdownSaida(eq(EMPRESA), eq(USUARIO), any(), any());
-    verify(dashboard).breakdownEntrada(eq(EMPRESA), eq(USUARIO), any(), any());
+    // Categorias do mês atual e do anterior: as duas consultas com a empresa e o usuário do token.
+    verify(dashboard, times(2)).breakdownSaida(eq(EMPRESA), eq(USUARIO), any(), any());
+    verify(dashboard, times(2)).breakdownEntrada(eq(EMPRESA), eq(USUARIO), any(), any());
+    org.mockito.Mockito.verifyNoMoreInteractions(dashboard);
   }
 
   @Test
