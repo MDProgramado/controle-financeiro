@@ -32,7 +32,7 @@ O Docker Desktop precisa estar aberto. No PowerShell, rode:
 
 ```powershell
 cd api
-.\mvnw.cmd -B verify -Davaliacao=true -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -B verify -Davaliacao=true "-Dai.motor=legado" "-Dit.test=AvaliacaoIaIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 Depois copie os resultados para `docs/`:
@@ -54,7 +54,7 @@ Cada rodada completa custa alguns centavos de dólar, então deixe saldo na cont
 Na mesma sessão do PowerShell, rode:
 
 ```powershell
-.\mvnw.cmd -B verify -Davaliacao=true "-Dai.motor=spring-ai" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -B verify -Davaliacao=true "-Dai.motor=spring-ai" "-Dit.test=AvaliacaoIaIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 No PowerShell, mantenha as aspas em todo `-D` que tem ponto no nome. Sem as aspas, o PowerShell quebra `-Dai.motor=spring-ai` no ponto e o Maven falha com `Unknown lifecycle phase ".motor=spring-ai"`.
@@ -82,6 +82,22 @@ O critério foi **atingido** e o padrão passou a ser `spring-ai`. Os relatório
 - **Falhas que os dois motores repetem:**
   - `cons-07`: a resposta trouxe só o total de saídas do mês passado, sem o gasto com lazer (R$ 700,00).
   - `edu-03`: a resposta veio sem citação da base de conhecimento.
+
+## Calibração do limiar do RAG
+
+O `ai.rag.similaridade-minima` define a similaridade de cosseno mínima para um trecho da base de conhecimento entrar na resposta. A `RagCalibracaoIT` mede, para as perguntas `edu-01` a `edu-05`:
+
+- a similaridade do melhor trecho relevante;
+- a do melhor trecho irrelevante;
+- a posição do relevante no ranking;
+- se a busca lexical acha um trecho relevante.
+
+O critério de "relevante" de cada pergunta está no próprio teste. O teste usa o embedding real, então custa tokens, e grava `target/rag-calibracao.md` com um limiar sugerido.
+
+```powershell
+cd api
+.\mvnw.cmd -B verify -Davaliacao=true "-Dit.test=RagCalibracaoIT" -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+```
 
 ## 3. Critério de troca
 

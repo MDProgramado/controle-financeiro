@@ -24,9 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  * exclusivamente do JWT (R3).
  *
  * <p>Minimização de dados (LGPD): o contexto fixo traz só totais do mês atual e do anterior e o
- * resumo por categoria do mês atual. Nenhuma descrição de lançamento (texto livre do usuário) e
- * nenhum dado pessoal (nome, e-mail, telefone, CPF) entra aqui; detalhes são obtidos sob demanda
- * pela ferramenta {@code consultar_historico_e_comparativo}.
+ * resumo por categoria (nome + total) desses dois meses. Nenhuma descrição de lançamento (texto
+ * livre do usuário) e nenhum dado pessoal (nome, e-mail, telefone, CPF) entra aqui; detalhes são
+ * obtidos sob demanda pela ferramenta {@code consultar_historico_e_comparativo}.
  */
 @Service
 public class AiContextoService {
@@ -84,14 +84,29 @@ public class AiContextoService {
     }
 
     LocalDate inicioMes = hoje.withDayOfMonth(1);
-    LocalDate fimMes = inicioMes.withDayOfMonth(inicioMes.lengthOfMonth());
-
-    List<CategoryExpense> saidasPorCategoria =
-        dashboardRepository.breakdownSaida(empresaId, usuarioId, inicioMes, fimMes);
-    List<CategoryExpense> entradasPorCategoria =
-        dashboardRepository.breakdownEntrada(empresaId, usuarioId, inicioMes, fimMes);
-
     sb.append("\nCategorias no mês atual (").append(nomeMes(inicioMes)).append("):\n");
+    categorias(sb, empresaId, usuarioId, inicioMes);
+
+    // Mês anterior também por categoria ("quanto gastei com lazer no mês passado?"): só nome da
+    // categoria e total, como no mês atual.
+    LocalDate inicioAnterior = inicioMes.minusMonths(1);
+    sb.append("\nCategorias no mês anterior (")
+        .append(nomeMes(inicioAnterior))
+        .append(" de ")
+        .append(inicioAnterior.getYear())
+        .append("):\n");
+    categorias(sb, empresaId, usuarioId, inicioAnterior);
+
+    return sb.toString();
+  }
+
+  /** Totais por categoria (saídas e entradas) do mês que começa em {@code inicio}. */
+  private void categorias(StringBuilder sb, Long empresaId, Long usuarioId, LocalDate inicio) {
+    LocalDate fim = inicio.withDayOfMonth(inicio.lengthOfMonth());
+    List<CategoryExpense> saidasPorCategoria =
+        dashboardRepository.breakdownSaida(empresaId, usuarioId, inicio, fim);
+    List<CategoryExpense> entradasPorCategoria =
+        dashboardRepository.breakdownEntrada(empresaId, usuarioId, inicio, fim);
     for (CategoryExpense c : saidasPorCategoria) {
       if (c.total() != null && c.total().signum() > 0) {
         sb.append("- SAIDA ")
@@ -110,8 +125,6 @@ public class AiContextoService {
             .append("\n");
       }
     }
-
-    return sb.toString();
   }
 
   private String nomeMes(LocalDate data) {

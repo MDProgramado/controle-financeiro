@@ -175,6 +175,53 @@ class AiServiceTest {
   }
 
   @Test
+  @DisplayName(
+      "rollback: histórico gravado pelo spring-ai (JSON) chega ao legado no protocolo de pipes; o"
+          + " que não converte sai com a pergunta do par")
+  void historicoDoSpringAiViraProtocolo() {
+    memoryStore.adicionarMensagem("sessao-1", "1", "7", new AiMessage("user", "gastei 45"));
+    memoryStore.adicionarMensagem(
+        "sessao-1",
+        "1",
+        "7",
+        new AiMessage(
+            "assistant",
+            "{\"intent\":\"LANCAMENTO\",\"texto\":\"ok\",\"propostas\":[{\"tipo\":\"SAIDA\","
+                + "\"valor\":\"45.00\",\"data\":\"2026-11-10\",\"categoriaSugerida\":"
+                + "\"Alimentação\",\"descricao\":\"Almoço\"}],\"opcoes\":[]}"));
+    memoryStore.adicionarMensagem("sessao-1", "1", "7", new AiMessage("user", "pergunta perdida"));
+    memoryStore.adicionarMensagem(
+        "sessao-1", "1", "7", new AiMessage("assistant", "{\"intent\":\"OUTRO\",\"texto\":1}"));
+    memoryStore.adicionarMensagem("sessao-1", "1", "7", new AiMessage("user", "e o saldo?"));
+    memoryStore.adicionarMensagem(
+        "sessao-1",
+        "1",
+        "7",
+        new AiMessage(
+            "assistant",
+            "{\"intent\":\"ESCLARECIMENTO\",\"texto\":\"De qual mês?\",\"propostas\":[],"
+                + "\"opcoes\":[\"Outubro\",\"Novembro\"]}"));
+    when(aiClient.completar(any(), anyLong())).thenReturn("CONSULTA|ok");
+
+    aiService.processar("sessao-1", "1", "novembro");
+
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<List<Map<String, Object>>> captor = ArgumentCaptor.forClass(List.class);
+    verify(aiClient).completar(captor.capture(), anyLong());
+    List<String> assistentes =
+        captor.getValue().stream()
+            .filter(m -> "assistant".equals(m.get("role")))
+            .map(m -> (String) m.get("content"))
+            .toList();
+    assertThat(assistentes)
+        .containsExactly(
+            "LANCAMENTO|SAIDA|45.00|2026-11-10||Alimentação|Almoço",
+            "ESCLARECIMENTO|De qual mês?|Outubro|Novembro");
+    assertThat(captor.getValue())
+        .noneMatch(m -> String.valueOf(m.get("content")).contains("pergunta perdida"));
+  }
+
+  @Test
   @DisplayName("mensagem com quanto retorna consulta com dados")
   void mensagemComQuantoRetornaConsultaComDados() {
     when(aiClient.completar(any(), anyLong()))

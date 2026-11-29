@@ -268,6 +268,7 @@
             <configuration>
               <includes combine.self="override">
                 <include>**/AvaliacaoIaIT.java</include>
+                <include>**/RagCalibracaoIT.java</include>
               </includes>
               <groups>avaliacao</groups>
               <excludedGroups combine.self="override">nenhum</excludedGroups>

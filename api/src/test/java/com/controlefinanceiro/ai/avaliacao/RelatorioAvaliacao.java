@@ -74,8 +74,9 @@ public final class RelatorioAvaliacao {
 
     md.append("## Resultado por categoria\n\n");
     md.append(
-        "| Categoria | Casos | Acertos | Acerto | Latência média | Latência máx. | Custo (USD) |\n");
-    md.append("|---|---:|---:|---:|---:|---:|---:|\n");
+        "| Categoria | Casos | Acertos | Acerto | Latência média | Latência máx. | Custo (USD) |"
+            + " Tokens de saída (média) |\n");
+    md.append("|---|---:|---:|---:|---:|---:|---:|---:|\n");
     for (String categoria : CasoAvaliacao.CATEGORIAS) {
       List<ResultadoCaso> grupo =
           resultados.stream().filter(r -> r.caso().categoria().equals(categoria)).toList();
@@ -156,6 +157,9 @@ public final class RelatorioAvaliacao {
         .append(maxima)
         .append(" ms | ")
         .append(usd(custo))
+        .append(" | ")
+        .append(
+            Math.round(grupo.stream().mapToLong(ResultadoCaso::tokensSaida).average().orElse(0)))
         .append(" |\n");
   }
 

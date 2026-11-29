@@ -68,6 +68,13 @@ public class RagSearchService {
       if (vetores != null && !vetores.isEmpty() && vetores.get(0) != null) {
         for (RagChunkRepository.TrechoPontuado p :
             repository.buscarPorVetor(vetores.get(0), limite, similaridadeMinima)) {
+          // Calibração do limiar (ai.rag.similaridade-minima): só id e similaridade, nunca o
+          // texto do trecho nem a pergunta.
+          LOG.debug(
+              "RAG vetorial: trecho {} similaridade={} (limiar {})",
+              p.trecho().chunkId(),
+              String.format(java.util.Locale.ROOT, "%.4f", p.similaridade()),
+              similaridadeMinima);
           // Filtro também em memória (defesa em profundidade, caso o SQL mude).
           if (p.similaridade() >= similaridadeMinima) {
             encontrados.putIfAbsent(p.trecho().chunkId(), p.trecho());

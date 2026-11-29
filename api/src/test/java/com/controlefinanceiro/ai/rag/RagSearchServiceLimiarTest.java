@@ -54,6 +54,44 @@ class RagSearchServiceLimiarTest {
   }
 
   @Test
+  @DisplayName("DEBUG: similaridade de cada trecho vetorial, com o id e sem o texto do trecho")
+  void logaSimilaridadeEmDebugSemTexto() {
+    EmbeddingClient embedding = mock(EmbeddingClient.class, org.mockito.Answers.CALLS_REAL_METHODS);
+    when(embedding.embedir(any())).thenReturn(List.of(new float[] {0.1f}));
+    RagChunkRepository repo = mock(RagChunkRepository.class);
+    when(repo.buscarPorVetor(any(), anyInt(), anyDouble()))
+        .thenReturn(
+            List.of(
+                new RagChunkRepository.TrechoPontuado(trecho("bom"), 0.8125),
+                new RagChunkRepository.TrechoPontuado(trecho("medio"), 0.6431)));
+    when(repo.buscarPorTexto(anyString(), anyInt())).thenReturn(List.of());
+    ch.qos.logback.classic.Logger logger =
+        (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(RagSearchService.class);
+    ch.qos.logback.classic.Level nivelAnterior = logger.getLevel();
+    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs =
+        new ch.qos.logback.core.read.ListAppender<>();
+    logs.start();
+    logger.addAppender(logs);
+    logger.setLevel(ch.qos.logback.classic.Level.DEBUG);
+    try {
+      new RagSearchService(embedding, repo, 0.60).buscar("juros do cartão", 5);
+    } finally {
+      logger.detachAppender(logs);
+      logger.setLevel(nivelAnterior);
+    }
+
+    List<String> debug =
+        logs.list.stream()
+            .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.DEBUG)
+            .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+            .toList();
+    assertThat(debug)
+        .anyMatch(m -> m.contains("bom::1") && m.contains("0.8125"))
+        .anyMatch(m -> m.contains("medio::1") && m.contains("0.6431"))
+        .noneMatch(m -> m.contains("texto bom") || m.contains("juros do cartão"));
+  }
+
+  @Test
   @DisplayName("busca lexical continua somando resultados")
   void lexicalSoma() {
     EmbeddingClient embedding = mock(EmbeddingClient.class, org.mockito.Answers.CALLS_REAL_METHODS);

@@ -97,13 +97,28 @@ public class RagChunkRepository {
         limite);
   }
 
+  /**
+   * Busca lexical com OR entre os termos relevantes da consulta, ordenada por {@code ts_rank}.
+   *
+   * <p>O {@code plainto_tsquery('portuguese', ...)} tira as stopwords do dicionário e reduz cada
+   * termo ao radical, unindo tudo com {@code &}. Trocar {@code &} por {@code |} dá o OR: uma
+   * pergunta em linguagem natural acha o trecho que tem parte dos termos (com o AND do {@code
+   * websearch_to_tsquery}, só achava trecho com TODOS). O {@code ts_rank} põe na frente quem tem
+   * mais termos. A consulta vai como parâmetro e os lexemas saem já normalizados e entre aspas,
+   * então pontuação ou operadores digitados pelo usuário não quebram o tsquery.
+   */
   public List<RagTrecho> buscarPorTexto(String consulta, int limite) {
+    if (consulta == null || consulta.isBlank()) {
+      return List.of();
+    }
     String sql =
         "SELECT "
             + COLUNAS
-            + " FROM rag_chunk WHERE tsv @@ websearch_to_tsquery('portuguese', ?) "
-            + "ORDER BY ts_rank(tsv, websearch_to_tsquery('portuguese', ?)) DESC LIMIT ?";
-    return jdbc.query(sql, this::mapear, consulta, consulta, limite);
+            + " FROM rag_chunk,"
+            + " (SELECT replace(plainto_tsquery('portuguese', ?)::text, ' & ', ' | ')::tsquery"
+            + " AS q) busca"
+            + " WHERE tsv @@ busca.q ORDER BY ts_rank(tsv, busca.q) DESC LIMIT ?";
+    return jdbc.query(sql, this::mapear, consulta, limite);
   }
 
   public long contar() {

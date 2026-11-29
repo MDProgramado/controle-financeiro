@@ -20,6 +20,8 @@ import com.controlefinanceiro.ai.springai.FerramentasIa;
 import com.controlefinanceiro.ai.springai.OpcoesOpenRouter;
 import com.controlefinanceiro.ai.springai.PrecosIa;
 import com.controlefinanceiro.ai.springai.ProcessadorExcecaoFerramentas;
+import com.controlefinanceiro.ai.springai.RegistroUsoAdvisor;
+import com.controlefinanceiro.ai.springai.RespostaAssistente;
 import com.controlefinanceiro.ai.tools.FerramentasFinanceiras;
 import com.controlefinanceiro.ai.tools.ResultadoFerramenta;
 import com.controlefinanceiro.importacao.IaExtracaoService;
@@ -133,6 +135,36 @@ class MotorSpringAiTest {
                         .build())));
   }
 
+  /** Chamada de ferramenta com uso (tokens e, se houver, custo nativo) como a OpenRouter manda. */
+  private static Function<Prompt, ChatResponse> ferramenta(String nome, Object usoNativo) {
+    return p ->
+        ChatResponse.builder()
+            .generations(
+                List.of(
+                    new Generation(
+                        AssistantMessage.builder()
+                            .content("")
+                            .toolCalls(
+                                List.of(
+                                    new AssistantMessage.ToolCall(
+                                        "id-" + System.nanoTime(), "function", nome, "{}")))
+                            .build())))
+            .metadata(
+                ChatResponseMetadata.builder()
+                    .usage(new DefaultUsage(1000, 100, 1100, usoNativo))
+                    .build())
+            .build();
+  }
+
+  private static CompletionUsage usoNativo(long entrada, long saida, double custo) {
+    return CompletionUsage.builder()
+        .promptTokens(entrada)
+        .completionTokens(saida)
+        .totalTokens(entrada + saida)
+        .putAdditionalProperty("cost", JsonValue.from(custo))
+        .build();
+  }
+
   private static String consulta(String texto) {
     return "{\"intent\":\"CONSULTA\",\"texto\":\"" + texto + "\",\"propostas\":[],\"opcoes\":[]}";
   }
@@ -155,17 +187,19 @@ class MotorSpringAiTest {
   private MotorSpringAi motor(List<String> modelos, long deadlineMs) {
     AiContextoService contexto = mock(AiContextoService.class);
     when(contexto.montarContexto(any(), any())).thenReturn("Totais do mês: R$ 4.100,00");
+    // Mesma montagem da produção: loop de ferramentas explícito + registro do uso de cada chamada.
     ChatClient cliente =
         ChatClient.builder(modelo)
             .defaultAdvisors(
-                ToolCallingAdvisor.builder()
-                    .toolCallingManager(
-                        DefaultToolCallingManager.builder()
-                            .toolExecutionExceptionProcessor(new ProcessadorExcecaoFerramentas())
-                            .maxTotalToolCalls(3)
-                            .maxCallsPerTool(2)
-                            .build())
-                    .build())
+                RegistroUsoAdvisor.doLoopDeFerramentas(
+                    ToolCallingAdvisor.builder()
+                        .toolCallingManager(
+                            DefaultToolCallingManager.builder()
+                                .toolExecutionExceptionProcessor(
+                                    new ProcessadorExcecaoFerramentas())
+                                .maxTotalToolCalls(3)
+                                .maxCallsPerTool(2)
+                                .build())))
             .build();
     MotorSpringAi motor =
         new MotorSpringAi(
@@ -342,6 +376,23 @@ class MotorSpringAiTest {
   }
 
   @Test
+  @DisplayName(
+      "formato curto: texto com no máximo 2 frases em LANCAMENTO e ESCLARECIMENTO (consulta livre)")
+  void formatoCurto() {
+    modelo.quando("m/a", texto(consulta("ok")));
+
+    motor("m/a").responder("s", "1", "7", "oi");
+
+    String system = modelo.prompts.get(0).getInstructions().get(0).getText();
+    List<String> linhas = system.lines().map(String::trim).toList();
+    assertThat(linhas)
+        .anyMatch(l -> l.startsWith("- LANCAMENTO:") && l.contains("texto com no máximo 2 frases"))
+        .anyMatch(
+            l -> l.startsWith("- ESCLARECIMENTO:") && l.contains("texto com no máximo 2 frases"))
+        .noneMatch(l -> l.startsWith("- CONSULTA:") && l.contains("2 frases"));
+  }
+
+  @Test
   @DisplayName("papéis alternam; blocos de dados só na mensagem atual; system com canário e JSON")
   void alternanciaDePapeis() {
     memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "antes"));
@@ -370,6 +421,51 @@ class MotorSpringAiTest {
     // O system cita o nome da tag nas regras; o BLOCO de dados (com fechamento) só na atual.
     assertThat(msgs.subList(0, msgs.size() - 1))
         .noneMatch(m -> m.getText().contains("</" + SanitizadorPrompt.TAG_DADOS + ">"));
+  }
+
+  @Test
+  @DisplayName(
+      "histórico gravado pelo legado (pipes) chega ao modelo como JSON; o que não converte sai com"
+          + " a pergunta do par")
+  void historicoDoLegadoViraJson() {
+    memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "gastei 45 no almoço"));
+    memoryStore.adicionarMensagem(
+        "s",
+        "1",
+        "7",
+        new AiMessage("assistant", "LANCAMENTO|SAIDA|45.00|2026-11-10||Alimentação|Almoço"));
+    memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "pergunta perdida"));
+    memoryStore.adicionarMensagem(
+        "s", "1", "7", new AiMessage("assistant", "FERRAMENTA|listar_categorias|{}"));
+    memoryStore.adicionarMensagem("s", "1", "7", new AiMessage("user", "e o saldo?"));
+    memoryStore.adicionarMensagem(
+        "s", "1", "7", new AiMessage("assistant", "CONSULTA|Saldo de R$ 3.400,00."));
+    modelo.quando("m/a", texto(consulta("ok")));
+
+    motor("m/a").responder("s", "1", "7", "obrigado");
+
+    List<Message> msgs = modelo.prompts.get(0).getInstructions();
+    List<String> assistentes =
+        msgs.stream().filter(m -> m instanceof AssistantMessage).map(Message::getText).toList();
+    assertThat(assistentes).hasSize(2);
+    assertThat(assistentes).noneMatch(t -> t.contains("|"));
+    RespostaAssistente lancamento =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .build()
+            .readValue(assistentes.get(0), RespostaAssistente.class);
+    assertThat(lancamento.intent()).isEqualTo(RespostaAssistente.Intent.LANCAMENTO);
+    assertThat(lancamento.propostas())
+        .singleElement()
+        .satisfies(
+            p -> {
+              assertThat(p.tipo()).isEqualTo("SAIDA");
+              assertThat(p.valor()).isEqualTo("45.00");
+              assertThat(p.data()).isEqualTo("2026-11-10");
+              assertThat(p.categoriaSugerida()).isEqualTo("Alimentação");
+            });
+    assertThat(assistentes.get(1)).contains("\"CONSULTA\"").contains("Saldo de R$ 3.400,00.");
+    // O par cujo assistente era só uma chamada de ferramenta não converte: sai inteiro.
+    assertThat(msgs).noneMatch(m -> m.getText().contains("pergunta perdida"));
   }
 
   @Test
@@ -432,6 +528,45 @@ class MotorSpringAiTest {
     motor("m/b").responder("s", "1", "7", "quanto gastei?");
     // 1000 * 0,20/1M + 500 * 0,40/1M
     assertThat(usosRegistrados().get(0).custoUsd()).isEqualByComparingTo("0.0004");
+  }
+
+  @Test
+  @DisplayName(
+      "custo com ferramenta: CADA chamada do loop entra nos usos, com o usage.cost nativo de cada"
+          + " uma (o uso agregado do ToolCallingAdvisor perde o custo)")
+  void custoComFerramentaUsaCadaChamadaDoLoop() {
+    when(financeiras.listarCategorias(any(), any()))
+        .thenReturn(new ResultadoFerramenta("Alimentação"));
+    modelo.quando("m/a", ferramenta("listar_categorias", usoNativo(1000, 100, 0.0005)));
+    modelo.quando("m/a", texto(consulta("ok"), usoNativo(1000, 500, 0.0007)));
+
+    motor("m/a").responder("s", "1", "7", "quais categorias eu tenho?");
+
+    List<UsoIa> chat = usosRegistrados().stream().filter(u -> "chat".equals(u.operacao())).toList();
+    assertThat(chat).hasSize(2);
+    assertThat(chat.stream().map(UsoIa::custoUsd).reduce(BigDecimal.ZERO, BigDecimal::add))
+        .isEqualByComparingTo("0.0012");
+    assertThat(chat.stream().mapToLong(UsoIa::tokensEntrada).sum()).isEqualTo(2000);
+    assertThat(chat).allSatisfy(u -> assertThat(u.custoUsd()).isPositive());
+  }
+
+  @Test
+  @DisplayName("custo com ferramenta sem usage.cost: preço configurado, nunca zero com tokens")
+  void custoComFerramentaSemCustoNativoUsaPreco() {
+    env.setProperty("ai.precos.m/a.entrada", "0.20");
+    env.setProperty("ai.precos.m/a.saida", "0.40");
+    when(financeiras.listarCategorias(any(), any()))
+        .thenReturn(new ResultadoFerramenta("Alimentação"));
+    modelo.quando("m/a", ferramenta("listar_categorias", null));
+    modelo.quando("m/a", texto(consulta("ok")));
+
+    motor("m/a").responder("s", "1", "7", "quais categorias eu tenho?");
+
+    List<UsoIa> chat = usosRegistrados().stream().filter(u -> "chat".equals(u.operacao())).toList();
+    // (1000 * 0,20 + 100 * 0,40) / 1M + (1000 * 0,20 + 500 * 0,40) / 1M
+    assertThat(chat.stream().map(UsoIa::custoUsd).reduce(BigDecimal.ZERO, BigDecimal::add))
+        .isEqualByComparingTo("0.00064");
+    assertThat(chat).allSatisfy(u -> assertThat(u.custoUsd()).isPositive());
   }
 
   @Test

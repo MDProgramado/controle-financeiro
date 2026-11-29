@@ -331,6 +331,9 @@ public class AiService {
 
     mensagens.add(Map.of("role", "system", "content", systemPrompt));
 
+    // Respostas gravadas pelo motor spring-ai (JSON) viram linhas do protocolo (rollback seguro);
+    // as que não convertem saem com a pergunta do par.
+    historico = HistoricoIa.paraProtocolo(historico);
     // Histórico de conversa (últimas N mensagens para não estourar o contexto). Se a última do
     // histórico já for a pergunta atual, ela é tratada como a mensagem atual (sem duplicar).
     int fim = historico.size();
@@ -400,99 +403,11 @@ public class AiService {
    * intents.
    */
   private AiResponse interpretar(String texto) {
-    if (texto == null || texto.isBlank()) {
-      return new AiResponse(
-          "esclarecimento",
-          "Não entendi. Pode repetir?",
-          List.of(),
-          null,
-          List.of(),
-          List.of("Tentar novamente", "Falar com atendente"));
-    }
-
-    String t = texto.trim();
-    List<AiResponse.AiPropostaLancamento> propostas = new ArrayList<>();
-    StringBuilder consultaCorpo = null;
-    StringBuilder esclarecimentoBloco = null;
-    StringBuilder textoLivre = new StringBuilder();
-    String modo = null;
-
-    for (String linha : t.split("\\R")) {
-      String l = sanitizarLinhaProtocolo(linha);
-      if (l.isEmpty()) {
-        continue;
-      }
-      if (l.startsWith("LANCAMENTO|")) {
-        modo = null;
-        AiResponse.AiPropostaLancamento p = parseLancamento(l);
-        if (p != null && !RespostasIa.contemProposta(propostas, p)) {
-          propostas.add(p);
-        }
-      } else if (l.startsWith("CONSULTA|")) {
-        if (consultaCorpo == null) {
-          consultaCorpo = new StringBuilder(l.substring("CONSULTA|".length()).trim());
-          modo = "CONSULTA";
-        } else {
-          modo = null;
-        }
-      } else if (l.startsWith("ESCLARECIMENTO|")) {
-        if (esclarecimentoBloco == null) {
-          esclarecimentoBloco = new StringBuilder(l);
-          modo = "ESCLARECIMENTO";
-        } else {
-          modo = null;
-        }
-      } else if (FerramentaChamadaParser.parse(l) == null) {
-        if ("CONSULTA".equals(modo) && consultaCorpo != null) {
-          if (consultaCorpo.length() > 0) consultaCorpo.append('\n');
-          consultaCorpo.append(l);
-        } else if ("ESCLARECIMENTO".equals(modo) && esclarecimentoBloco != null) {
-          esclarecimentoBloco.append('\n').append(l);
-        } else {
-          modo = null;
-          if (!textoLivre.isEmpty()) textoLivre.append('\n');
-          textoLivre.append(l);
-        }
-      } else {
-        modo = null;
-      }
-    }
-
-    if (!propostas.isEmpty()) {
-      return RespostasIa.montarRespostaLancamento(propostas);
-    }
-    if (consultaCorpo != null) {
-      return new AiResponse(
-          "consulta", consultaCorpo.toString().trim(), List.of(), null, List.of(), List.of());
-    }
-    if (esclarecimentoBloco != null) {
-      return interpretarEsclarecimento(esclarecimentoBloco.toString());
-    }
-
-    String livre = textoLivre.toString().trim();
-
-    return new AiResponse(
-        "esclarecimento",
-        livre.isEmpty() ? "Não consegui entender a resposta. Pode repetir?" : livre,
-        List.of(),
-        null,
-        List.of(),
-        List.of());
+    return ProtocoloLegado.interpretar(texto);
   }
 
   private String sanitizarLinhaProtocolo(String linha) {
-    if (linha == null) return "";
-    String l = linha.trim();
-    l = l.replaceFirst("^```[a-zA-Z0-9_-]*\\s*", "");
-    if (l.equals("```")) return "";
-    l = l.replaceFirst("^(?i)(assistant|resposta|output)\\s*:\\s*", "");
-    l = l.replaceFirst("^[-*]\\s+", "");
-    l = l.replace("**", "").replace("__", "").trim();
-    if ((l.startsWith("`") && l.endsWith("`")) || (l.startsWith("\"") && l.endsWith("\""))) {
-      l = l.substring(1, l.length() - 1).trim();
-    }
-    l = l.replace("**", "").replace("__", "").trim();
-    return l;
+    return ProtocoloLegado.sanitizarLinha(linha);
   }
 
   private String normalizarTextoBruto(String texto) {
@@ -524,63 +439,6 @@ public class AiService {
       }
     }
     return String.join("\n", linhas);
-  }
-
-  private AiResponse.AiPropostaLancamento parseLancamento(String linha) {
-    String[] partes = linha.split("\\|", -1);
-    if (partes.length < 4) {
-      return null;
-    }
-
-    String tipo = partes[1].trim().toUpperCase();
-    if (!tipo.equals("ENTRADA") && !tipo.equals("SAIDA")) {
-      return null;
-    }
-
-    BigDecimal valor = RespostasIa.parseValor(partes[2]);
-    if (valor == null || valor.signum() <= 0) {
-      return null;
-    }
-
-    String data = partes[3].trim();
-    if (!data.matches("\\d{4}-\\d{2}-\\d{2}")) {
-      data = LocalDate.now(FUSO).toString();
-    }
-
-    // categoriaId sempre nulo: a IA não tem acesso aos IDs reais do banco (evita id inventado).
-    String categoriaSugerida = partes.length > 5 ? partes[5].trim() : "";
-    if (categoriaSugerida.isBlank()) {
-      categoriaSugerida = null;
-    }
-    String descricao = partes.length > 6 ? partes[6].trim() : "";
-    if (descricao.isBlank()) {
-      descricao = null;
-    }
-
-    return new AiResponse.AiPropostaLancamento(
-        tipo, valor, data, null, categoriaSugerida, descricao);
-  }
-
-  private AiResponse interpretarEsclarecimento(String t) {
-    String[] linhas = t.split("\\R", 2);
-    String primeira = linhas[0];
-    String continuacao = linhas.length > 1 ? linhas[1].trim() : "";
-    String[] partes = primeira.split("\\|", -1);
-    String corpo = partes.length > 1 ? partes[1].trim() : "Não entendi. Pode explicar melhor?";
-    if (!continuacao.isBlank()) {
-      corpo = (corpo + "\n" + continuacao).trim();
-    }
-    List<String> opcoes = new ArrayList<>();
-    for (int i = 2; i < partes.length; i++) {
-      String opcao = partes[i].trim();
-      if (!opcao.isBlank()) {
-        opcoes.add(opcao);
-      }
-    }
-    if (opcoes.isEmpty()) {
-      opcoes.add("Tentar novamente");
-    }
-    return new AiResponse("esclarecimento", corpo, List.of(), null, List.of(), opcoes);
   }
 
   private AiResponse respostaIndisponivel(RuntimeException e) {
