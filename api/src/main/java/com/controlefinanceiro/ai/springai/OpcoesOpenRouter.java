@@ -1,5 +1,6 @@
 package com.controlefinanceiro.ai.springai;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -46,22 +47,38 @@ public class OpcoesOpenRouter {
   }
 
   public OpenAiChatOptions paraChat(String modelo) {
-    return opcoes(modelo, temperaturaChat, maxTokensChat);
+    return builderParaChat(modelo, null).build();
   }
 
   public OpenAiChatOptions paraExtracao(String modelo) {
-    return opcoes(modelo, temperaturaExtracao, maxTokensExtracao);
+    return builderParaExtracao(modelo, null).build();
   }
 
-  private OpenAiChatOptions opcoes(String modelo, double temperatura, int maxTokens) {
+  /**
+   * Builder (o ChatClient recebe builder de opções) com o timeout da chamada: o menor entre o
+   * timeout de leitura e o que sobra do orçamento da mensagem. Nulo mantém o padrão.
+   */
+  public OpenAiChatOptions.Builder builderParaChat(String modelo, Duration timeout) {
+    return builder(modelo, temperaturaChat, maxTokensChat, timeout);
+  }
+
+  public OpenAiChatOptions.Builder builderParaExtracao(String modelo, Duration timeout) {
+    return builder(modelo, temperaturaExtracao, maxTokensExtracao, timeout);
+  }
+
+  private OpenAiChatOptions.Builder builder(
+      String modelo, double temperatura, int maxTokens, Duration timeout) {
     Map<String, Object> extra = new LinkedHashMap<>();
     extra.put("provider", Map.of("data_collection", dataCollection, "zdr", zdr));
     extra.put("reasoning", Map.of("effort", "low", "exclude", true));
-    return OpenAiChatOptions.builder()
-        .model(modelo)
-        .temperature(temperatura)
-        .maxTokens(maxTokens)
-        .extraBody(extra)
-        .build();
+    OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder();
+    builder.model(modelo);
+    builder.temperature(temperatura);
+    builder.maxTokens(maxTokens);
+    builder.extraBody(extra);
+    if (timeout != null) {
+      builder.timeout(timeout);
+    }
+    return builder;
   }
 }
