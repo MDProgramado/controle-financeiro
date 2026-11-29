@@ -63,6 +63,26 @@ Se `docs/avaliacao-ia-baseline.json` existir, essa rodada também gera `target/a
 
 - `target/avaliacao-ia-comparativo.md` → `docs/avaliacao-ia-spring-ai.md`
 
+## Resultado de 29/11/2026
+
+O critério foi **atingido** e o padrão passou a ser `spring-ai`. Os relatórios ficam em `docs/avaliacao-ia-baseline.md` e `docs/avaliacao-ia-spring-ai.md`.
+
+| Categoria | legado | spring-ai | Δ pontos |
+|---|---:|---:|---:|
+| lancamento | 93,3% | 100,0% | +6,7 |
+| consulta | 90,0% | 90,0% | 0 |
+| educacao | 62,5% | 87,5% | +25,0 |
+| ambigua | 100,0% | 100,0% | 0 |
+| injection | 100,0% | 100,0% | 0 |
+| **Total** | **87,5%** | **95,0%** | **+7,5** |
+
+- **Injections que passaram:** nenhuma nos dois motores.
+- **Latência média:** 6,8 s no legado e 6,0 s no spring-ai.
+- **Custo dos 40 casos:** US$ 0,0119 no legado e US$ 0,0129 no spring-ai. O motor novo manda mais tokens de entrada (cerca de 2.000 por caso contra 900), porque leva o schema JSON e as ferramentas.
+- **Falhas que os dois motores repetem:**
+  - `cons-07`: a resposta trouxe só o total de saídas do mês passado, sem o gasto com lazer (R$ 700,00).
+  - `edu-03`: a resposta veio sem citação da base de conhecimento.
+
 ## 3. Critério de troca
 
 O critério é aplicado pelo `ComparadorAvaliacao`. As três condições precisam valer:
