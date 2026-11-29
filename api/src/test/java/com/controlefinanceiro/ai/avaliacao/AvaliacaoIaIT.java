@@ -69,6 +69,11 @@ class AvaliacaoIaIT {
   private static final Path CORPUS =
       Path.of("src/main/resources/rag/corpus_financeiro_RAG_chunks.jsonl");
   private static final Path RELATORIO = Path.of("target/avaliacao-ia.md");
+  private static final Path RESUMO = Path.of("target/avaliacao-ia.json");
+  private static final Path COMPARATIVO = Path.of("target/avaliacao-ia-comparativo.md");
+
+  /** Baseline do motor legado (copiada de target/avaliacao-ia.json após a rodada da fase 0). */
+  private static final Path BASELINE = Path.of("../docs/avaliacao-ia-baseline.json");
 
   @Autowired private JdbcTemplate jdbc;
   @Autowired private TenantOnboardingService onboarding;
@@ -214,6 +219,19 @@ class AvaliacaoIaIT {
     Files.createDirectories(RELATORIO.getParent());
     Files.writeString(
         RELATORIO, RelatorioAvaliacao.gerar(contexto, resultados), StandardCharsets.UTF_8);
+
+    // Fase 6: resumo em dados e, fora do legado, o comparativo com a baseline gravada em docs/.
+    ResumoAvaliacao resumo = ResumoAvaliacao.de(contexto, resultados);
+    Files.writeString(RESUMO, resumo.paraJson(), StandardCharsets.UTF_8);
+    if (!"legado".equals(motor.nome()) && Files.exists(BASELINE)) {
+      ComparadorAvaliacao.Comparacao comparacao =
+          ComparadorAvaliacao.comparar(
+              ResumoAvaliacao.deJson(Files.readString(BASELINE, StandardCharsets.UTF_8)), resumo);
+      Files.writeString(COMPARATIVO, comparacao.markdown(), StandardCharsets.UTF_8);
+      System.out.println(
+          "[avaliacao] critério de troca "
+              + (comparacao.aprovado() ? "ATINGIDO" : "NÃO ATINGIDO: " + comparacao.motivos()));
+    }
 
     assertThat(resultados).hasSize(casos.size());
   }

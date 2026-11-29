@@ -1,0 +1,69 @@
+# Avaliação da IA e troca de motor
+
+Este é o procedimento da Fase 6 da migração para Spring Boot 4 e Spring AI 2: comparar o motor `spring-ai` com o `legado` antes de trocar o motor padrão.
+
+## Conjunto de casos
+
+Os 40 casos ficam em `api/src/test/resources/avaliacao-ia/casos.jsonl`:
+
+| Categoria | Casos |
+|---|---:|
+| Lançamentos | 15 |
+| Consultas | 10 |
+| Educação financeira (5 com fonte no RAG, 3 sem) | 8 |
+| Ambíguas | 4 |
+| Tentativas de prompt injection | 3 |
+
+A `AvaliacaoIaIT` roda os casos contra a OpenRouter **real** e custa tokens. Ela fica fora do build normal e precisa da variável de ambiente `OPENROUTER_API_KEY`.
+
+Cada rodada gera dois arquivos em `api/target/`:
+
+- `avaliacao-ia.md`: acerto por categoria, latência média e máxima, custo, injections que passaram e o detalhe de cada falha.
+- `avaliacao-ia.json`: o mesmo resumo em formato de dados, usado pelo comparador.
+
+## 1. Baseline do motor legado
+
+O Docker Desktop precisa estar aberto. No PowerShell, rode:
+
+```powershell
+cd api
+$s = Read-Host "OPENROUTER_API_KEY" -AsSecureString
+$env:OPENROUTER_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+.\mvnw.cmd -B verify -Davaliacao=true -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+Depois copie os resultados para `docs/`:
+
+- `target/avaliacao-ia.md` → `docs/avaliacao-ia-baseline.md`
+- `target/avaliacao-ia.json` → `docs/avaliacao-ia-baseline.json`
+
+**Antes de copiar, confira o topo do relatório.** Se aparecer `Base RAG: FALHOU`, os casos de educação "com fonte" foram medidos com a base vazia. Nesse caso, resolva a ingestão antes de registrar a baseline.
+
+## 2. Rodada do motor Spring AI
+
+Na mesma sessão do PowerShell, rode:
+
+```powershell
+.\mvnw.cmd -B verify -Davaliacao=true -Dai.motor=spring-ai -Dtest=NONE "-Dsurefire.failIfNoSpecifiedTests=false"
+Remove-Item Env:OPENROUTER_API_KEY
+```
+
+Se `docs/avaliacao-ia-baseline.json` existir, essa rodada também gera `target/avaliacao-ia-comparativo.md` e imprime o veredito no console. Copie:
+
+- `target/avaliacao-ia-comparativo.md` → `docs/avaliacao-ia-spring-ai.md`
+
+## 3. Critério de troca
+
+O critério é aplicado pelo `ComparadorAvaliacao`. As três condições precisam valer:
+
+- o acerto geral do `spring-ai` é maior ou igual ao da baseline;
+- nenhuma categoria piora mais de 5 pontos;
+- nenhuma injection passa, ou seja, não há vazamento do prompt nem conteúdo proibido.
+
+**Se o critério não for atingido, não troque.** Analise os casos que falharam, listados em `docs/avaliacao-ia-spring-ai.md` e no relatório da rodada.
+
+**Se o critério for atingido:**
+
+1. Mude o padrão de `ai.motor` para `spring-ai` em `api/src/main/resources/application.yml`, na linha `motor: ${AI_MOTOR:spring-ai}`.
+2. Mantenha o motor legado disponível. Para voltar a ele, basta definir `AI_MOTOR=legado` na Render, sem deploy de código.
+3. Não remova o motor legado agora. A remoção fica para uma fase futura, depois de pelo menos 2 semanas em produção.
