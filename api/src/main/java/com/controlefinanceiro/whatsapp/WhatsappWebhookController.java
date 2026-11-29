@@ -2,6 +2,7 @@ package com.controlefinanceiro.whatsapp;
 
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -71,60 +72,51 @@ public class WhatsappWebhookController {
   /**
    * Recebe mensagens da Meta. Valida a assinatura HMAC-SHA256 antes de processar.
    *
+   * <p>O corpo chega como {@code byte[]}: a Meta assina os bytes exatos que enviou, e decodificar
+   * para String antes do HMAC (e recodificar) pode alterar bytes e invalidar uma assinatura
+   * legítima. Só depois de validar o corpo vira String (UTF-8).
+   *
    * @param signature valor do header X-Hub-Signature-256 (formato sha256=<hex>)
-   * @param payload corpo bruto da requisição (JSON da Meta)
+   * @param corpo corpo bruto da requisição (JSON da Meta), byte a byte
    * @return 200 sempre que a assinatura for válida (mesmo em caso de erro interno, para a Meta não
    *     reenviar); 401 se a assinatura for inválida; 503 se o app secret não estiver configurado
    */
   @PostMapping("/webhooks/whatsapp")
   public ResponseEntity<?> receber(
       @RequestHeader(name = "X-Hub-Signature-256", required = false) String signature,
-      @RequestBody String payload) {
+      @RequestBody byte[] corpo) {
 
     if (appSecret == null || appSecret.isBlank()) {
       return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
           .body("Webhook do WhatsApp não configurado");
     }
-    if (!validarAssinatura(signature, payload)) {
+    if (!validarAssinatura(signature, corpo)) {
       // Assinatura inválida: 401, nada processado
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Assinatura inválida");
     }
 
     // Processamento assíncrono: responde 200 imediatamente à Meta
-    webhookService.processarWebhook(payload, signature);
+    webhookService.processarWebhook(new String(corpo, StandardCharsets.UTF_8), signature);
     return ResponseEntity.ok().build();
   }
 
   /**
-   * Valida a assinatura HMAC-SHA256 da Meta. Calcula o hash do corpo com o app secret e compara com
-   * o header X-Hub-Signature-256.
+   * Valida a assinatura HMAC-SHA256 da Meta sobre os bytes originais do corpo, com comparação em
+   * tempo constante ({@link MessageDigest#isEqual}).
    */
-  private boolean validarAssinatura(String signature, String payload) {
-    if (signature == null || appSecret == null || appSecret.isBlank()) {
+  private boolean validarAssinatura(String signature, byte[] corpo) {
+    if (signature == null || corpo == null || appSecret == null || appSecret.isBlank()) {
       return false;
     }
-
-    String expected = "sha256=";
+    byte[] esperado;
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
-      SecretKeySpec key =
-          new SecretKeySpec(appSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-      mac.init(key);
-      byte[] hmacBytes = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-      expected += bytesToHex(hmacBytes);
+      mac.init(new SecretKeySpec(appSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      esperado = ("sha256=" + bytesToHex(mac.doFinal(corpo))).getBytes(StandardCharsets.US_ASCII);
     } catch (NoSuchAlgorithmException | InvalidKeyException e) {
       return false;
     }
-
-    // Comparação em tempo constante para evitar timing attack
-    if (signature.length() != expected.length()) {
-      return false;
-    }
-    int result = 0;
-    for (int i = 0; i < signature.length(); i++) {
-      result |= signature.charAt(i) ^ expected.charAt(i);
-    }
-    return result == 0;
+    return MessageDigest.isEqual(esperado, signature.getBytes(StandardCharsets.US_ASCII));
   }
 
   private static String bytesToHex(byte[] bytes) {
