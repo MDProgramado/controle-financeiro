@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, AlertTriangle, Search } from "lucide-react";
 import { centavosDeString } from "@/lib/money";
 import { formatarBRL } from "@/lib/format";
+import { ContaAPagarForm, type ContaEmEdicao } from "@/components/ContaAPagarForm";
+import { FaturasCartao } from "@/components/FaturasCartao";
 import {
   Table,
   TableBody,
@@ -21,6 +23,10 @@ export interface ContaAPagarItem {
   dataVencimento: string | null;
   status: "PENDENTE" | "PAGO" | "VENCIDO";
   categoriaNome?: string;
+  categoriaId?: number | null;
+  faturaId?: number | null;
+  parcelaAtual?: number | null;
+  parcelaTotal?: number | null;
 }
 
 interface ContasAPagarClientProps {
@@ -33,6 +39,14 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
   const [busca, setBusca] = useState("");
   const [pagandoId, setPagandoId] = useState<string | null>(null);
   const [estornandoId, setEstornandoId] = useState<string | null>(null);
+  const [formulario, setFormulario] = useState<{ conta: ContaEmEdicao | null } | null>(null);
+  const [versao, setVersao] = useState(0);
+
+  const atualizar = () => {
+    setFormulario(null);
+    setVersao((v) => v + 1);
+    router.refresh();
+  };
   const [erroBaixa, setErroBaixa] = useState<string | null>(null);
 
   const contasFiltradas = useMemo(() => {
@@ -100,13 +114,27 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
         throw new Error(await mensagemDeErro(res, "Não foi possível dar baixa na conta."));
       }
 
-      router.refresh();
+      atualizar();
     } catch (err) {
       setErroBaixa(
         err instanceof Error ? err.message : "Erro ao dar baixa.",
       );
     } finally {
       setPagandoId(null);
+    }
+  };
+
+  const handleExcluir = async (conta: ContaAPagarItem) => {
+    if (!window.confirm(`Excluir a conta "${conta.descricao}"?`)) return;
+    setErroBaixa(null);
+    try {
+      const res = await fetch(`/api/contas-a-pagar/${conta.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        throw new Error(await mensagemDeErro(res, "Não foi possível excluir a conta."));
+      }
+      atualizar();
+    } catch (err) {
+      setErroBaixa(err instanceof Error ? err.message : "Erro ao excluir a conta.");
     }
   };
 
@@ -118,7 +146,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
       if (!res.ok) {
         throw new Error(await mensagemDeErro(res, "Não foi possível desfazer a baixa."));
       }
-      router.refresh();
+      atualizar();
     } catch (err) {
       setErroBaixa(err instanceof Error ? err.message : "Erro ao desfazer a baixa.");
     } finally {
@@ -136,6 +164,27 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
           {erroBaixa}
         </p>
       )}
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setFormulario({ conta: null })}
+          className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+        >
+          Nova conta
+        </button>
+      </div>
+
+      {formulario && (
+        <ContaAPagarForm
+          key={formulario.conta?.id ?? "nova"}
+          conta={formulario.conta}
+          onSalvo={atualizar}
+          onCancelar={() => setFormulario(null)}
+        />
+      )}
+
+      <FaturasCartao versao={versao} onAlterado={atualizar} />
 
       {/* Cards de Resumo */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -251,6 +300,21 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                   </TableCell>
                   <TableCell className="text-right px-4">
                     {conta.status !== "PAGO" ? (
+                      <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormulario({ conta })}
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExcluir(conta)}
+                        className="rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+                      >
+                        Excluir
+                      </button>
                       <button
                         type="button"
                         disabled={pagandoId === conta.id}
@@ -259,6 +323,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                       >
                         {pagandoId === conta.id ? "Baixando…" : "Dar baixa"}
                       </button>
+                      </div>
                     ) : (
                       <button
                         type="button"

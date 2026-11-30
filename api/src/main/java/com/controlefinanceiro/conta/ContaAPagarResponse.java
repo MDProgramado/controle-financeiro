@@ -13,7 +13,10 @@ public record ContaAPagarResponse(
     Long categoriaId,
     String categoriaNome,
     boolean pago,
-    OffsetDateTime pagoEm) {
+    OffsetDateTime pagoEm,
+    Long faturaId,
+    Integer parcelaAtual,
+    Integer parcelaTotal) {
 
   /**
    * @param hoje data de hoje em America/Sao_Paulo (do {@code Relogio}), nunca a do servidor: às 22h
@@ -29,7 +32,10 @@ public record ContaAPagarResponse(
         conta.getCategoria() == null ? null : conta.getCategoria().getId(),
         conta.getCategoria() == null ? null : conta.getCategoria().getNome(),
         conta.isPago(),
-        conta.getPagoEm());
+        conta.getPagoEm(),
+        conta.getFaturaId(),
+        conta.getParcelaAtual(),
+        conta.getParcelaTotal());
   }
 
   private static String status(ContaAPagar conta, LocalDate hoje) {
