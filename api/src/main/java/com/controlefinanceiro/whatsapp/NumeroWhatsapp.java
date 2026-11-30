@@ -35,9 +35,13 @@ public final class NumeroWhatsapp {
     if (digitos.startsWith("55")) {
       String ddd = digitos.substring(2, Math.min(4, digitos.length()));
       String assinante = digitos.length() > 4 ? digitos.substring(4) : "";
-      if (assinante.length() == 9 && assinante.charAt(0) == '9') {
+      // Só na faixa móvel antiga (6 a 9): é a única em que a Meta omite o 9. Fora dela, a
+      // variante viraria outro número (um fixo, ou o celular de outra pessoa).
+      if (assinante.length() == 9
+          && assinante.charAt(0) == '9'
+          && faixaMovel(assinante.charAt(1))) {
         candidatos.add("+55" + ddd + assinante.substring(1));
-      } else if (assinante.length() == 8) {
+      } else if (assinante.length() == 8 && faixaMovel(assinante.charAt(0))) {
         candidatos.add("+55" + ddd + "9" + assinante);
       }
     }
@@ -71,6 +75,10 @@ public final class NumeroWhatsapp {
         mascarar(from),
         validos.size());
     return Optional.empty();
+  }
+
+  private static boolean faixaMovel(char digito) {
+    return digito >= '6' && digito <= '9';
   }
 
   /** Máscara para log: nunca o número completo. */

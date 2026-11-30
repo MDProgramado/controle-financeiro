@@ -37,6 +37,22 @@ class NumeroWhatsappTest {
   }
 
   @Test
+  @DisplayName(
+      "telefone fixo (assinante começando com 2 a 5) não ganha nem perde o 9: não pode casar o"
+          + " celular de outra pessoa")
+  void fixoNaoGeraVariante() {
+    // Fixo de 8 dígitos (3xxx-xxxx): acrescentar o 9 viraria um celular que pode ser de outro.
+    assertThat(NumeroWhatsapp.candidatos("551133334444")).containsExactly("+551133334444");
+    // Celular 9 3xxx-xxxx (faixa nova, que nunca existiu sem o 9): tirar o 9 viraria um fixo.
+    assertThat(NumeroWhatsapp.candidatos("5511933334444")).containsExactly("+5511933334444");
+    // Faixa móvel antiga (6 a 9 depois do 9): é a única em que a Meta omite o 9.
+    assertThat(NumeroWhatsapp.candidatos("551188887777"))
+        .containsExactly("+551188887777", "+5511988887777");
+    assertThat(NumeroWhatsapp.candidatos("5511966665555"))
+        .containsExactly("+5511966665555", "+551166665555");
+  }
+
+  @Test
   @DisplayName("vazio ou sem dígitos: nenhum candidato")
   void vazio() {
     assertThat(NumeroWhatsapp.candidatos(null)).isEmpty();

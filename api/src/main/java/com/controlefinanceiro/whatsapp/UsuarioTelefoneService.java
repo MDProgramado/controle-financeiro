@@ -98,12 +98,20 @@ public class UsuarioTelefoneService {
       throw new AcessoNegadoException("Usuário não pertence a esta empresa");
     }
 
-    // Se o número já estiver vinculado a outra empresa, rejeita
-    Optional<UsuarioTelefone> telefoneExistente = telefoneRepository.findByNumeroE164(numeroE164);
-    if (telefoneExistente.isPresent()
-        && !telefoneExistente.get().getEmpresa().getId().equals(empresaId)) {
-      throw new TelefoneJaVinculadoException(
-          "Número de telefone já está vinculado a outra empresa");
+    // Se o número já estiver vinculado a outra empresa, rejeita. Vale também para a mesma linha
+    // escrita com ou sem o 9 do celular (NumeroWhatsapp.candidatos): o webhook trata as duas
+    // formas como o mesmo remetente, então elas não podem pertencer a donos diferentes.
+    for (UsuarioTelefone existente :
+        telefoneRepository.findComIdentidadeByNumeroE164In(NumeroWhatsapp.candidatos(numeroE164))) {
+      if (!existente.getEmpresa().getId().equals(empresaId)) {
+        throw new TelefoneJaVinculadoException(
+            "Número de telefone já está vinculado a outra empresa");
+      }
+      if (!numeroE164.equals(existente.getNumeroE164())
+          && !existente.getUsuario().getId().equals(usuarioId)) {
+        throw new TelefoneJaVinculadoException(
+            "Este número (com ou sem o 9) já está vinculado a outro usuário");
+      }
     }
 
     // Cooldown de envio por empresa + número, independente do usuário alvo
