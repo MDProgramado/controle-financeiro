@@ -18,7 +18,7 @@ export interface ContaAPagarItem {
   id: string;
   descricao: string;
   valor: number;
-  dataVencimento: string;
+  dataVencimento: string | null;
   status: "PENDENTE" | "PAGO" | "VENCIDO";
   categoriaNome?: string;
 }
@@ -69,7 +69,8 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
     formatarBRL(centavosDeString(String(valor)) ?? BigInt(0));
 
   // "YYYY-MM-DD" -> "DD/MM/YYYY" sem passar por Date (que interpreta em UTC/fuso local).
-  const formatarData = (data: string) => {
+  const formatarData = (data: string | null) => {
+    if (!data) return "—";
     const [ano, mes, dia] = data.slice(0, 10).split("-");
     return ano && mes && dia ? `${dia}/${mes}/${ano}` : data;
   };

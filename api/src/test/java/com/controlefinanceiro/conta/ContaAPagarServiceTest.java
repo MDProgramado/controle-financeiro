@@ -53,6 +53,46 @@ class ContaAPagarServiceTest {
   }
 
   @Test
+  void estornarDesvinculaAntesDeExcluirOLancamento() {
+    ContaAPagar conta = conta(true);
+    conta.setLancamentoId(99L);
+    when(repository.findByIdAndEmpresaIdAndUsuarioId(10L, EMPRESA_ID, USUARIO_ID))
+        .thenReturn(Optional.of(conta));
+
+    ContaAPagarResponse resposta = service.estornar(10L, EMPRESA_ID, USUARIO_ID);
+
+    assertThat(resposta.pago()).isFalse();
+    assertThat(conta.getLancamentoId()).isNull();
+    org.mockito.InOrder ordem = org.mockito.Mockito.inOrder(repository, lancamentoService);
+    ordem.verify(repository).saveAndFlush(conta);
+    ordem.verify(lancamentoService).excluir(99L, EMPRESA_ID, USUARIO_ID);
+  }
+
+  @Test
+  void estornarContaPagaSemLancamentoSoVoltaParaPendente() {
+    ContaAPagar conta = conta(true);
+    when(repository.findByIdAndEmpresaIdAndUsuarioId(10L, EMPRESA_ID, USUARIO_ID))
+        .thenReturn(Optional.of(conta));
+
+    assertThat(service.estornar(10L, EMPRESA_ID, USUARIO_ID).pago()).isFalse();
+    verify(lancamentoService, never()).excluir(any(), any(), any());
+  }
+
+  @Test
+  void estornarComLancamentoJaInexistenteNaoPrendeAContaComoPaga() {
+    ContaAPagar conta = conta(true);
+    conta.setLancamentoId(99L);
+    when(repository.findByIdAndEmpresaIdAndUsuarioId(10L, EMPRESA_ID, USUARIO_ID))
+        .thenReturn(Optional.of(conta));
+    org.mockito.Mockito.doThrow(
+            new com.controlefinanceiro.common.LancamentoNaoEncontradoException("sumiu"))
+        .when(lancamentoService)
+        .excluir(99L, EMPRESA_ID, USUARIO_ID);
+
+    assertThat(service.estornar(10L, EMPRESA_ID, USUARIO_ID).pago()).isFalse();
+  }
+
+  @Test
   void statusUsaADataDeSaoPauloENaoADoServidor() {
     ContaAPagar venceHoje = conta(false);
     venceHoje.setVencimento(LocalDate.of(2026, 11, 29));

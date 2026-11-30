@@ -317,6 +317,19 @@ public class ProblemDetailExceptionHandler {
         HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno. Tente novamente em instantes.");
   }
 
+  /**
+   * Duas operações ao mesmo tempo no mesmo registro com @Version (ex.: pagar e desfazer a baixa em
+   * duas abas): a segunda perde. É conflito de estado (409), não erro interno.
+   */
+  @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+  public ProblemDetail conflitoOtimista(
+      org.springframework.dao.OptimisticLockingFailureException ex) {
+    LOG.info("Conflito de concorrência otimista: {}", ex.getClass().getSimpleName());
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT,
+        "Este registro foi alterado em paralelo. Atualize a página e tente de novo.");
+  }
+
   /** Fallback final: 500 fixo, sem vazar detalhe interno. */
   @ExceptionHandler(Exception.class)
   public ProblemDetail erroInterno(Exception ex) {

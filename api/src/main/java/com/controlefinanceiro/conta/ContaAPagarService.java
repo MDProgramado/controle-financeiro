@@ -2,6 +2,7 @@ package com.controlefinanceiro.conta;
 
 import com.controlefinanceiro.common.ContaAPagarJaPagaException;
 import com.controlefinanceiro.common.ContaAPagarNaoEncontradoException;
+import com.controlefinanceiro.common.LancamentoNaoEncontradoException;
 import com.controlefinanceiro.common.OperacaoConflitanteException;
 import com.controlefinanceiro.common.Relogio;
 import com.controlefinanceiro.lancamento.LancamentoRequest;
@@ -14,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ContaAPagarService {
+
+  private static final org.slf4j.Logger LOG =
+      org.slf4j.LoggerFactory.getLogger(ContaAPagarService.class);
 
   private static final int DESCRICAO_MAXIMA = 200;
   private static final String PREFIXO_DESCRICAO = "Pagamento: ";
@@ -94,7 +98,12 @@ public class ContaAPagarService {
     // lançamento vinculado é recusada.
     repository.saveAndFlush(conta);
     if (lancamentoId != null) {
-      lancamentoService.excluir(lancamentoId, empresaId, usuarioId);
+      try {
+        lancamentoService.excluir(lancamentoId, empresaId, usuarioId);
+      } catch (LancamentoNaoEncontradoException e) {
+        // Já não existe: a baixa se desfaz do mesmo jeito (senão a conta ficaria presa como paga).
+        LOG.warn("Estorno da conta {}: lançamento {} já não existia", id, lancamentoId);
+      }
     }
     return new ContaAPagarResponse(conta, relogio.hoje());
   }
