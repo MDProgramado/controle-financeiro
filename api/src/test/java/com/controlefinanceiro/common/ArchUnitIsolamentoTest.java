@@ -25,6 +25,27 @@ import org.springframework.web.bind.annotation.RestController;
     importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchUnitIsolamentoTest {
 
+  /**
+   * Query sem tenant (@ConsultaDeJobSemTenant) só pode ser chamada pelo gerador do job: um endpoint
+   * que a usasse leria registro de outro tenant só pelo id (BOLA).
+   */
+  @ArchTest
+  static final ArchRule consultasDeJobSoNoGeradorDoJob =
+      com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
+          .that()
+          .doNotHaveFullyQualifiedName("com.controlefinanceiro.conta.ContaRecorrenteGerador")
+          .should()
+          .callMethodWhere(
+              com.tngtech.archunit.base.DescribedPredicate.describe(
+                  "o método chamado é @ConsultaDeJobSemTenant",
+                  chamada ->
+                      chamada.getTarget().resolveMember().isPresent()
+                          && chamada
+                              .getTarget()
+                              .resolveMember()
+                              .get()
+                              .isAnnotatedWith(ConsultaDeJobSemTenant.class)));
+
   @ArchTest
   static final ArchRule repositoriosFinanceirosExigemUsuarioId =
       classes()

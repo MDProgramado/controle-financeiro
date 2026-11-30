@@ -191,6 +191,13 @@ ai:
     retencao-cron: ${AI_MEMORIA_RETENCAO_CRON:0 30 3 * * *}
     retencao-na-inicializacao: ${AI_MEMORIA_RETENCAO_NA_INICIALIZACAO:true}
 
+# Contas fixas (recorrentes): job diário gera a conta a pagar de cada competência com 10 dias de
+# antecedência do vencimento (e também ao subir, porque a instância pode hibernar). Idempotente.
+contas:
+  recorrentes:
+    cron: ${CONTAS_RECORRENTES_CRON:0 0 6 * * *}
+    na-inicializacao: ${CONTAS_RECORRENTES_NA_INICIALIZACAO:true}
+
 # WhatsApp (Meta Cloud API). Segredos somente via env var; ausência de token/secret
 # desliga o envio e faz o webhook responder 503 (nunca aceita requisição sem validação).
 whatsapp:

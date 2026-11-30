@@ -7,6 +7,7 @@ import { centavosDeString } from "@/lib/money";
 import { formatarBRL } from "@/lib/format";
 import { ContaAPagarForm, type ContaEmEdicao } from "@/components/ContaAPagarForm";
 import { FaturasCartao } from "@/components/FaturasCartao";
+import { ContasFixas } from "@/components/ContasFixas";
 import {
   Table,
   TableBody,
@@ -191,6 +192,8 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
 
       <FaturasCartao versao={versao} onAlterado={atualizar} />
 
+      <ContasFixas onAlterado={() => router.refresh()} />
+
       {/* Cards de Resumo */}
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-5">
@@ -306,7 +309,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                   <TableCell className="text-right px-4">
                     {conta.status !== "PAGO" ? (
                       <div className="flex justify-end gap-2">
-                      {conta.origem === "MANUAL" && (
+                      {(conta.origem === "MANUAL" || conta.origem === "RECORRENTE") && (
                       <>
                       <button
                         type="button"

@@ -29,6 +29,7 @@ class IsolamentoUsuarioRepositoryTest {
           ImportacaoFaturaRepository.class,
           ContaAPagarRepository.class,
           FaturaCartaoRepository.class,
+          com.controlefinanceiro.conta.ContaRecorrenteRepository.class,
           HelpdeskTicketRepository.class,
           HelpdeskMensagemRepository.class);
 
@@ -38,6 +39,19 @@ class IsolamentoUsuarioRepositoryTest {
     for (Class<?> repositorio : REPOSITORIOS) {
       for (Method metodo : repositorio.getDeclaredMethods()) {
         Query query = metodo.getAnnotation(Query.class);
+        ConsultaDeJobSemTenant deJob = metodo.getAnnotation(ConsultaDeJobSemTenant.class);
+        if (deJob != null) {
+          // Exceção explícita e revisável: só job agendado, com o motivo escrito na anotação, e só
+          // nos métodos desta lista (o ArchUnit garante que só o gerador do job os chama).
+          assertThat(repositorio.getSimpleName() + "." + metodo.getName())
+              .isIn(
+                  "ContaRecorrenteRepository.idsParaGerar",
+                  "ContaRecorrenteRepository.travarAtiva");
+          assertThat(deJob.value())
+              .as("%s.%s explica o job", repositorio.getSimpleName(), metodo.getName())
+              .contains("Job");
+          continue;
+        }
         if (ehFilaAdminHelpdesk(repositorio, metodo)) {
           assertThat(query)
               .as("fila admin %s.%s usa @Query", repositorio.getSimpleName(), metodo.getName())
