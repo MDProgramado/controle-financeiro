@@ -73,12 +73,14 @@ public class ContaRecorrenteService {
     LocalDate hoje = relogio.hoje();
     ContaRecorrente r = buscar(id, empresaId, usuarioId);
     boolean estavaAtiva = r.isAtivo();
+    int diaAnterior = r.getDiaVencimento();
     aplicar(r, empresaId, request);
     if (request.ativo() != null) {
       r.setAtivo(request.ativo());
     }
-    if (!estavaAtiva && r.isAtivo()) {
-      // Reativada: não cobra os meses em que ficou desligada.
+    if ((!estavaAtiva && r.isAtivo()) || diaAnterior != r.getDiaVencimento()) {
+      // Reativada: não cobra os meses em que ficou desligada. Dia mudado: a competência ainda não
+      // gerada segue a mesma regra da criação (não nasce uma conta já vencida).
       LocalDate primeira = CalendarioRecorrente.primeiraCompetencia(r.getDiaVencimento(), hoje);
       if (r.getProximaGeracao().isBefore(primeira)) {
         r.setProximaGeracao(primeira);
@@ -98,7 +100,7 @@ public class ContaRecorrenteService {
 
   private ContaRecorrente buscar(Long id, Long empresaId, Long usuarioId) {
     return repository
-        .buscar(id, empresaId, usuarioId)
+        .travar(id, empresaId, usuarioId)
         .orElseThrow(
             () ->
                 new ContaAPagarNaoEncontradoException(

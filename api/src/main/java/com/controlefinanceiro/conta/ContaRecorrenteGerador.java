@@ -55,8 +55,17 @@ public class ContaRecorrenteGerador {
                 status -> repository.travarAtiva(id).map(r -> gerar(r, hoje)).orElse(0));
         geradas += n == null ? 0 : n;
       } catch (RuntimeException e) {
+        Throwable raiz = e;
+        while (raiz.getCause() != null && raiz.getCause() != raiz) {
+          raiz = raiz.getCause();
+        }
+        // Mensagem da causa raiz (SQLState/constraint, sem dados pessoais) para dar diagnóstico.
         LOG.warn(
-            "Conta fixa {}: falha ao gerar a conta a pagar ({})", id, e.getClass().getSimpleName());
+            "Conta fixa {}: falha ao gerar a conta a pagar ({}: {})",
+            id,
+            raiz.getClass().getSimpleName(),
+            raiz.getMessage());
+        LOG.debug("Conta fixa {}: detalhe da falha", id, e);
       }
     }
     return geradas;

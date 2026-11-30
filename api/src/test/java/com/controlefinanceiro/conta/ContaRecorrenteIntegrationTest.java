@@ -159,6 +159,76 @@ class ContaRecorrenteIntegrationTest {
   }
 
   @Test
+  @DisplayName("usuário desativado não acumula contas geradas")
+  void usuarioDesativadoNaoGera() {
+    Long outro =
+        jdbc.queryForObject(
+            "INSERT INTO usuario (empresa_id, email, senha_hash, nome, role, ativo)"
+                + " VALUES (?, ?, 'hash-fixture', 'Outro', 'USER', false) RETURNING id",
+            Long.class,
+            empresaId,
+            OUTRO_EMAIL);
+    Long id = recorrente(outro, 15, "2026-12-01", true);
+
+    assertThat(gerador.gerarPendentes(LocalDate.of(2026, 12, 10))).isZero();
+    assertThat(contasDa(id)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("virada de ano: dezembro gera e a próxima competência vai para janeiro")
+  void viradaDeAno() {
+    Long id = recorrente(usuarioId, 5, "2026-12-01", true);
+
+    gerador.gerarPendentes(LocalDate.of(2026, 12, 1));
+
+    assertThat(proximaGeracao(id)).isEqualTo("2027-01-01");
+    assertThat(gerador.gerarPendentes(LocalDate.of(2026, 12, 26))).isEqualTo(1); // 05/01 - 10
+    assertThat(proximaGeracao(id)).isEqualTo("2027-02-01");
+  }
+
+  @Test
+  @DisplayName("conta gerada pela fixa (RECORRENTE) pode ser ajustada no mês: editar e excluir")
+  void contaGeradaPodeSerAjustada() {
+    Long id = recorrente(usuarioId, 15, "2026-12-01", true);
+    gerador.gerarPendentes(LocalDate.of(2026, 12, 10));
+    Long conta =
+        jdbc.queryForObject("SELECT id FROM conta_a_pagar WHERE recorrente_id = ?", Long.class, id);
+
+    ResponseEntity<String> editada =
+        enviar(
+            HttpMethod.PUT,
+            "/api/contas-a-pagar/" + conta,
+            "{\"descricao\":\"Luz de dezembro\",\"valor\":231.47,\"vencimento\":\"2026-12-15\","
+                + "\"categoriaId\":%d}".formatted(categoria));
+    assertThat(editada.getStatusCode()).as(editada.getBody()).isEqualTo(HttpStatus.OK);
+
+    assertThat(enviar(HttpMethod.DELETE, "/api/contas-a-pagar/" + conta, null).getStatusCode())
+        .isEqualTo(HttpStatus.NO_CONTENT);
+    // Excluir a do mês não faz o job gerar de novo a mesma competência.
+    assertThat(gerador.gerarPendentes(LocalDate.of(2026, 12, 11))).isZero();
+  }
+
+  @Test
+  @DisplayName("reativar não cobra os meses em que ficou pausada")
+  void reativarNaoCobraMesesPausados() {
+    Long id = recorrente(usuarioId, 28, "2026-01-01", false);
+
+    ResponseEntity<String> r =
+        enviar(
+            HttpMethod.PUT, "/api/contas-recorrentes/" + id, corpo("Aluguel", "1800.00", 28, true));
+
+    assertThat(r.getStatusCode()).as(r.getBody()).isEqualTo(HttpStatus.OK);
+    // Nenhuma conta de 2026-01 até o mês passado.
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM conta_a_pagar WHERE recorrente_id = ? AND vencimento <"
+                    + " date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')",
+                Integer.class,
+                id))
+        .isZero();
+  }
+
+  @Test
   @DisplayName("conta fixa inativa não gera")
   void inativaNaoGera() {
     Long id = recorrente(usuarioId, 15, "2026-12-01", false);

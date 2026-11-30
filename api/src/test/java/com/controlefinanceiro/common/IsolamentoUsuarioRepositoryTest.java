@@ -41,7 +41,12 @@ class IsolamentoUsuarioRepositoryTest {
         Query query = metodo.getAnnotation(Query.class);
         ConsultaDeJobSemTenant deJob = metodo.getAnnotation(ConsultaDeJobSemTenant.class);
         if (deJob != null) {
-          // Exceção explícita e revisável: só job agendado, com o motivo escrito na anotação.
+          // Exceção explícita e revisável: só job agendado, com o motivo escrito na anotação, e só
+          // nos métodos desta lista (o ArchUnit garante que só o gerador do job os chama).
+          assertThat(repositorio.getSimpleName() + "." + metodo.getName())
+              .isIn(
+                  "ContaRecorrenteRepository.idsParaGerar",
+                  "ContaRecorrenteRepository.travarAtiva");
           assertThat(deJob.value())
               .as("%s.%s explica o job", repositorio.getSimpleName(), metodo.getName())
               .contains("Job");

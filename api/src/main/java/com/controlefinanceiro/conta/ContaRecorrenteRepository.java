@@ -21,10 +21,12 @@ public interface ContaRecorrenteRepository extends JpaRepository<ContaRecorrente
   List<ContaRecorrente> listar(
       @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
 
+  /** Para alterar: trava a linha (o job pode estar gerando ao mesmo tempo). */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       "select r from ContaRecorrente r where r.id = :id and r.empresa.id = :empresaId"
           + " and r.usuario.id = :usuarioId")
-  Optional<ContaRecorrente> buscar(
+  Optional<ContaRecorrente> travar(
       @Param("id") Long id, @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
 
   /**
@@ -33,12 +35,17 @@ public interface ContaRecorrenteRepository extends JpaRepository<ContaRecorrente
    * conta gerada sai com a empresa e o usuário da própria recorrente.
    */
   @ConsultaDeJobSemTenant("ContaRecorrenteJob: varre as recorrentes ativas de todos os tenants")
-  @Query("select r.id from ContaRecorrente r where r.ativo = true and r.proximaGeracao <= :limite")
+  @Query(
+      "select r.id from ContaRecorrente r where r.ativo = true and r.proximaGeracao <= :limite"
+          // Usuário desativado não acumula contas novas.
+          + " and r.usuario.ativo = true")
   List<Long> idsParaGerar(@Param("limite") LocalDate limite);
 
   /** Job: trava a recorrente para gerar (duas execuções ao mesmo tempo não avançam em dobro). */
   @ConsultaDeJobSemTenant("ContaRecorrenteJob: gera a conta com a empresa/usuário da recorrente")
   @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("select r from ContaRecorrente r where r.id = :id and r.ativo = true")
+  @Query(
+      "select r from ContaRecorrente r where r.id = :id and r.ativo = true"
+          + " and r.usuario.ativo = true")
   Optional<ContaRecorrente> travarAtiva(@Param("id") Long id);
 }

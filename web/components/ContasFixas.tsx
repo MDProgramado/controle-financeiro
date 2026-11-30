@@ -131,7 +131,7 @@ export function ContasFixas({ onAlterado }: ContasFixasProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           descricao: f.descricao,
-          valor: f.valor.toFixed(2),
+          valor: normalizarValorParaApi(String(f.valor)),
           diaVencimento: f.diaVencimento,
           categoriaId: f.categoriaId,
           ativo: !f.ativo,

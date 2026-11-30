@@ -309,7 +309,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                   <TableCell className="text-right px-4">
                     {conta.status !== "PAGO" ? (
                       <div className="flex justify-end gap-2">
-                      {conta.origem === "MANUAL" && (
+                      {(conta.origem === "MANUAL" || conta.origem === "RECORRENTE") && (
                       <>
                       <button
                         type="button"
