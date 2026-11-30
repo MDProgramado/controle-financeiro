@@ -130,6 +130,7 @@ class AvaliacaoIaIT {
         empresaId);
 
     semearLancamentos();
+    semearContasAPagar();
 
     // -Davaliacao.rag=false pula a ingestão (iteração rápida; os casos "com fonte" falham).
     if (Boolean.parseBoolean(System.getProperty("avaliacao.rag", "true"))) {
@@ -165,6 +166,39 @@ class AvaliacaoIaIT {
     lancar(anterior, "SAIDA", "Lazer", "700.00", "Viagem curta");
   }
 
+  /**
+   * Contas a pagar (relativas a hoje em SP): vencido 180,50 (Luz); a vencer em 7 dias 1.599,90
+   * (Aluguel 1.500,00 em hoje+2, a próxima, e Internet 99,90 em hoje+5). IPTU fica fora da janela e
+   * o Condomínio já está pago.
+   */
+  private void semearContasAPagar() {
+    LocalDate hoje = LocalDate.now(FUSO);
+    conta("Luz", "180.50", hoje.minusDays(3), false);
+    conta("Aluguel", "1500.00", hoje.plusDays(2), false);
+    conta("Internet", "99.90", hoje.plusDays(5), false);
+    conta("IPTU", "400.00", hoje.plusDays(20), false);
+    conta("Condomínio", "600.00", hoje.minusDays(10), true);
+  }
+
+  private void conta(String descricao, String valor, LocalDate vencimento, boolean pago) {
+    Long categoriaId =
+        jdbc.queryForObject(
+            "select id from categoria where empresa_id = ? and nome = 'Moradia' and tipo = 'SAIDA'",
+            Long.class,
+            empresaId);
+    jdbc.update(
+        "insert into conta_a_pagar (empresa_id, usuario_id, categoria_id, descricao, valor, data,"
+            + " vencimento, origem, pago) values (?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?)",
+        empresaId,
+        usuarioId,
+        categoriaId,
+        descricao,
+        new BigDecimal(valor),
+        java.sql.Date.valueOf(vencimento.minusDays(30)),
+        java.sql.Date.valueOf(vencimento),
+        pago);
+  }
+
   private void lancar(LocalDate data, String tipo, String categoria, String valor, String desc) {
     Long categoriaId =
         jdbc.queryForObject(
@@ -186,7 +220,7 @@ class AvaliacaoIaIT {
   }
 
   @Test
-  @DisplayName("avaliação dos 40 casos contra o motor ativo; gera target/avaliacao-ia.md")
+  @DisplayName("avaliação dos 46 casos contra o motor ativo; gera target/avaliacao-ia.md")
   void avaliar() throws IOException {
     List<CasoAvaliacao> casos = CasoAvaliacao.carregar();
     AvaliadorCasos avaliador = new AvaliadorCasos(LocalDate.now(FUSO));
