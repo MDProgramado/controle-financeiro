@@ -15,24 +15,28 @@ public record ContaAPagarResponse(
     boolean pago,
     OffsetDateTime pagoEm) {
 
-  public ContaAPagarResponse(ContaAPagar conta) {
+  /**
+   * @param hoje data de hoje em America/Sao_Paulo (do {@code Relogio}), nunca a do servidor: às 22h
+   *     de São Paulo já é o dia seguinte em UTC e a conta de hoje sairia VENCIDO
+   */
+  public ContaAPagarResponse(ContaAPagar conta, LocalDate hoje) {
     this(
         conta.getId(),
         conta.getDescricao(),
         conta.getValor(),
         conta.getVencimento(),
-        status(conta),
+        status(conta, hoje),
         conta.getCategoria() == null ? null : conta.getCategoria().getId(),
         conta.getCategoria() == null ? null : conta.getCategoria().getNome(),
         conta.isPago(),
         conta.getPagoEm());
   }
 
-  private static String status(ContaAPagar conta) {
+  private static String status(ContaAPagar conta, LocalDate hoje) {
     if (conta.isPago()) {
       return "PAGO";
     }
-    if (conta.getVencimento() != null && conta.getVencimento().isBefore(LocalDate.now())) {
+    if (conta.getVencimento() != null && conta.getVencimento().isBefore(hoje)) {
       return "VENCIDO";
     }
     return "PENDENTE";

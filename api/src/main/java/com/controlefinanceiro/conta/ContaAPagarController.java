@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,6 +36,13 @@ public class ContaAPagarController {
             pago,
             vencimentoDe,
             vencimentoAte));
+  }
+
+  /** Desfaz a baixa: exclui o lançamento do pagamento e a conta volta para pendente. */
+  @PostMapping("/{id}/estornar")
+  public ResponseEntity<ContaAPagarResponse> estornar(@PathVariable Long id) {
+    return ResponseEntity.ok(
+        service.estornar(id, TenantContext.getEmpresaId(), UsuarioContext.getUsuarioId()));
   }
 
   @PatchMapping("/{id}/pagar")

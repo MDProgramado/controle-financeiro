@@ -107,6 +107,13 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
   }
 
+  /** Operação que não cabe no estado atual (ex.: excluir o lançamento que paga uma conta) → 409. */
+  @ExceptionHandler(com.controlefinanceiro.common.OperacaoConflitanteException.class)
+  public ProblemDetail operacaoConflitante(
+      com.controlefinanceiro.common.OperacaoConflitanteException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+  }
+
   @ExceptionHandler(TicketStatusInvalidoException.class)
   public ProblemDetail ticketStatusInvalido(TicketStatusInvalidoException ex) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
