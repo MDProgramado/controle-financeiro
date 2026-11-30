@@ -32,6 +32,7 @@ import {
 } from "@/lib/chat"
 import { useCategorias } from "./use-categorias"
 import { Markdown } from "./markdown"
+import { CartaoContasPropostas } from "./cartao-contas-propostas"
 import { ArrowRight, Loader2, X } from "lucide-react"
 
 const MENSAGENS_EXEMPLO = [
@@ -159,6 +160,8 @@ export function ChatPanel({
               (sugestao) => encontrarCategoriaId(sugestao, categorias) ?? undefined,
             ),
           }))
+        } else if (resposta.intent === "conta_a_pagar") {
+          msgIA.contasPropostas = resposta.contasPropostas
         } else if (resposta.intent === "consulta") {
           msgIA.consultaDados = resposta.dados
         } else if (resposta.intent === "esclarecimento") {
@@ -351,6 +354,24 @@ export function ChatPanel({
                   </div>
                 ) : ehLancamento ? (
                   renderCardConfirmacao(m, listaPropostas)
+                ) : m.contasPropostas && m.contasPropostas.length > 0 ? (
+                  <CartaoContasPropostas
+                    texto={m.content}
+                    contas={m.contasPropostas}
+                    categorias={categorias}
+                    onErro={setErro}
+                    onConcluido={(conteudo) =>
+                      setMensagens((atual) => [
+                        ...atual.slice(-49),
+                        {
+                          id: `msg-${Date.now()}`,
+                          role: "assistant",
+                          content: conteudo,
+                          criadoEm: new Date(),
+                        },
+                      ])
+                    }
+                  />
                 ) : (
                   <div className="w-full max-w-full min-w-0 overflow-hidden rounded-lg bg-muted p-3 text-sm text-foreground">
                     {/* A resposta da IA vem em Markdown (tabelas, listas,

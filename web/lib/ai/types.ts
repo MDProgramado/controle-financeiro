@@ -6,7 +6,7 @@
  * será implementado posteriormente.
  */
 
-export type Intent = "consulta" | "lancamento" | "esclarecimento";
+export type Intent = "consulta" | "lancamento" | "esclarecimento" | "conta_a_pagar";
 
 export type ChatMessage = {
   id: string;
@@ -25,6 +25,8 @@ export type ChatMessage = {
   /** Preenchido apenas quando role === "assistant" e intent === "esclarecimento" */
   opcoes?: string[];
   citacoes?: Citacao[];
+  /** Preenchido apenas quando role === "assistant" e intent === "conta_a_pagar" */
+  contasPropostas?: PropostaContaAPagar[];
 };
 
 export type ChatRequest = {
@@ -56,6 +58,14 @@ export type PropostaLancamento = {
 
 export type ConfirmarLancamentoRequest = PropostaLancamento;
 
+/** Conta a pagar proposta pela IA (nunca gravada sem o usuário confirmar). */
+export type PropostaContaAPagar = {
+  descricao: string;
+  valor: number; // em reais, sempre > 0
+  vencimento: string; // ISO yyyy-mm-dd
+  categoriaSugerida?: string | null;
+};
+
 export type ChatResponse =
   | {
       intent: "consulta";
@@ -76,5 +86,11 @@ export type ChatResponse =
       intent: "esclarecimento";
       resposta: string;
       opcoes?: string[];
+      citacoes?: Citacao[];
+    }
+  | {
+      intent: "conta_a_pagar";
+      resposta: string;
+      contasPropostas: PropostaContaAPagar[];
       citacoes?: Citacao[];
     };
