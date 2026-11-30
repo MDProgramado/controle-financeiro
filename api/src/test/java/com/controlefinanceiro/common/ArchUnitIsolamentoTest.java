@@ -26,14 +26,17 @@ import org.springframework.web.bind.annotation.RestController;
 class ArchUnitIsolamentoTest {
 
   /**
-   * Query sem tenant (@ConsultaDeJobSemTenant) só pode ser chamada pelo gerador do job: um endpoint
-   * que a usasse leria registro de outro tenant só pelo id (BOLA).
+   * Query sem tenant (@ConsultaDeJobSemTenant) só pode ser chamada pelas classes dos jobs (gerador
+   * das contas fixas e lembrete de vencimento): um endpoint que a usasse leria registro de outro
+   * tenant só pelo id (BOLA).
    */
   @ArchTest
-  static final ArchRule consultasDeJobSoNoGeradorDoJob =
+  static final ArchRule consultasDeJobSoNasClassesDosJobs =
       com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
           .that()
           .doNotHaveFullyQualifiedName("com.controlefinanceiro.conta.ContaRecorrenteGerador")
+          .and()
+          .doNotHaveFullyQualifiedName("com.controlefinanceiro.whatsapp.LembreteVencimentoService")
           .should()
           .callMethodWhere(
               com.tngtech.archunit.base.DescribedPredicate.describe(

@@ -200,6 +200,51 @@ public class WhatsappEnvioService {
     enviarPayload(numeroE164, corpo, "codigo");
   }
 
+  /** {@code true} quando há token e phone number id (sem eles nada é enviado). */
+  public boolean isConfigurado() {
+    return configurado;
+  }
+
+  /** Desfecho de um envio para a Meta. */
+  public enum ResultadoEnvio {
+    /** 2xx: a Meta aceitou. */
+    ACEITO,
+    /** 4xx ou WhatsApp não configurado: com certeza não foi entregue. */
+    RECUSADO,
+    /** Timeout, erro de rede ou 5xx: a Meta pode ter aceitado; não dá para saber. */
+    INCERTO
+  }
+
+  /**
+   * Envia um template de utilidade (lembrete). Síncrono de propósito: o job de lembrete decide pela
+   * resposta se libera a reserva do dia (só em {@link ResultadoEnvio#RECUSADO}; num {@link
+   * ResultadoEnvio#INCERTO} a mensagem pode ter saído e reenviar duplicaria). Fora de 24h da última
+   * mensagem do usuário, a Meta só aceita template aprovado.
+   *
+   * @param parametros valores do corpo do template, na ordem ({{1}}, {{2}}, ...); não logar
+   */
+  public ResultadoEnvio enviarTemplate(
+      String numeroE164, String templateNome, List<String> parametros) {
+    if (!configurado) {
+      LOG.info("Template não enviado: WhatsApp não configurado");
+      return ResultadoEnvio.RECUSADO;
+    }
+    List<Map<String, Object>> valores =
+        parametros.stream().map(v -> Map.<String, Object>of("type", "text", "text", v)).toList();
+    Map<String, Object> corpo =
+        Map.of(
+            "messaging_product", "whatsapp",
+            "recipient_type", "individual",
+            "to", digitos(numeroE164),
+            "type", "template",
+            "template",
+                Map.of(
+                    "name", templateNome,
+                    "language", Map.of("code", "pt_BR"),
+                    "components", List.of(Map.of("type", "body", "parameters", valores))));
+    return enviarComResultado(numeroE164, corpo, "lembrete");
+  }
+
   /** Responde uma única vez com instrução de cadastro para número não vinculado. */
   @Async(WhatsappAsyncConfig.EXECUTOR_NAME)
   public void enviarInstrucaoCadastro(String numeroE164, String messageId) {
@@ -228,6 +273,11 @@ public class WhatsappEnvioService {
    * requisição nem a resposta da Meta (podem conter número ou código).
    */
   private boolean enviarPayload(String numeroE164, Map<String, Object> corpo, String tipo) {
+    return enviarComResultado(numeroE164, corpo, tipo) == ResultadoEnvio.ACEITO;
+  }
+
+  private ResultadoEnvio enviarComResultado(
+      String numeroE164, Map<String, Object> corpo, String tipo) {
     try {
       restClient
           .post()
@@ -237,21 +287,23 @@ public class WhatsappEnvioService {
           .retrieve()
           .toBodilessEntity();
       LOG.info("Envio de {} para número {} concluído", tipo, mascararNumero(numeroE164));
-      return true;
+      return ResultadoEnvio.ACEITO;
     } catch (RestClientResponseException e) {
       LOG.error(
           "Meta recusou envio de {} para número {}: HTTP {}",
           tipo,
           mascararNumero(numeroE164),
           e.getStatusCode().value());
-      return false;
+      return e.getStatusCode().is4xxClientError()
+          ? ResultadoEnvio.RECUSADO
+          : ResultadoEnvio.INCERTO;
     } catch (RestClientException e) {
       LOG.error(
           "Falha de rede ao enviar {} para número {}: {}",
           tipo,
           mascararNumero(numeroE164),
           e.getClass().getSimpleName());
-      return false;
+      return ResultadoEnvio.INCERTO;
     }
   }
 
