@@ -183,6 +183,40 @@ class FerramentasIaTest {
   }
 
   @Test
+  @DisplayName("listar_contas_a_pagar: tenant do ToolContext; filtros do modelo repassados")
+  void contasAPagarTenantDoContexto() {
+    com.controlefinanceiro.ai.tools.FerramentaContasAPagar contas =
+        mock(com.controlefinanceiro.ai.tools.FerramentaContasAPagar.class);
+    when(contas.listar(any(), any())).thenReturn(new ResultadoFerramenta("{\"quantidade\":0}"));
+    ferramentas = new FerramentasIa(financeiras, contas);
+    ModeloFalso modelo = new ModeloFalso();
+    modelo.respostas.add(
+        chamar(
+            "listar_contas_a_pagar",
+            "{\"status\":\"VENCIDO\",\"vencimentoAte\":\"2026-12-31\",\"empresaId\":999,"
+                + "\"usuarioId\":888}"));
+    modelo.respostas.add(texto("pronto"));
+
+    contexto.run(
+        ctx -> {
+          ChatResponse resposta =
+              conversar(ctx.getBean(ToolCallingManager.class), modelo, CONTEXTO_BASE);
+          assertThat(texto(resposta)).isEqualTo("pronto");
+        });
+
+    ArgumentCaptor<JsonNode> args = ArgumentCaptor.forClass(JsonNode.class);
+    ArgumentCaptor<ContextoFerramenta> ctxFerramenta =
+        ArgumentCaptor.forClass(ContextoFerramenta.class);
+    verify(contas).listar(args.capture(), ctxFerramenta.capture());
+    assertThat(ctxFerramenta.getValue()).isEqualTo(new ContextoFerramenta(1L, 7L));
+    assertThat(args.getValue().path("status").asString()).isEqualTo("VENCIDO");
+    assertThat(args.getValue().path("vencimentoAte").asString()).isEqualTo("2026-12-31");
+    assertThat(args.getValue().has("vencimentoDe")).isFalse();
+    assertThat(args.getValue().has("empresaId")).isFalse();
+    assertThat(ultimaRespostaDeFerramenta(modelo)).contains("quantidade");
+  }
+
+  @Test
   @DisplayName("schema das ferramentas não expõe empresaId/usuarioId; só o obrigatório é required")
   void schemaSemTenant() {
     ToolCallback[] callbacks =
@@ -196,7 +230,8 @@ class FerramentasIaTest {
             "diagnosticar_orcamento_50_30_20",
             "detectar_ralos_e_recorrencias",
             "simular_quitacao_ou_juros",
-            "consultar_base_conhecimento");
+            "consultar_base_conhecimento",
+            "listar_contas_a_pagar");
     for (ToolCallback c : callbacks) {
       String schema = c.getToolDefinition().inputSchema();
       assertThat(schema).as(c.getToolDefinition().name()).doesNotContainIgnoringCase("empresa");

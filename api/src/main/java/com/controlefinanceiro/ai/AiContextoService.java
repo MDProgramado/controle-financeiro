@@ -1,15 +1,17 @@
 package com.controlefinanceiro.ai;
 
+import com.controlefinanceiro.common.Relogio;
 import com.controlefinanceiro.common.UsuarioContext;
+import com.controlefinanceiro.conta.ContaAPagarRepository;
 import com.controlefinanceiro.dashboard.DashboardRepository;
 import com.controlefinanceiro.dashboard.dto.CategoryExpense;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,20 +28,36 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Minimização de dados (LGPD): o contexto fixo traz só totais do mês atual e do anterior e o
  * resumo por categoria (nome + total) desses dois meses. Nenhuma descrição de lançamento (texto
  * livre do usuário) e nenhum dado pessoal (nome, e-mail, telefone, CPF) entra aqui; detalhes são
- * obtidos sob demanda pela ferramenta {@code consultar_historico_e_comparativo}.
+ * obtidos sob demanda pela ferramenta {@code consultar_historico_e_comparativo}. Das contas a pagar
+ * entram só dois agregados (vencido e a vencer em 7 dias); a lista vem da ferramenta {@code
+ * listar_contas_a_pagar}.
  */
 @Service
 public class AiContextoService {
 
-  private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
-
   /** Mês atual + mês anterior. */
   private static final int MESES_NO_HISTORICO = 2;
 
-  private final DashboardRepository dashboardRepository;
+  /** Janela de "a vencer" do contexto fixo. */
+  private static final int DIAS_A_VENCER = 7;
 
+  private final DashboardRepository dashboardRepository;
+  private final ContaAPagarRepository contaAPagarRepository;
+  private final Relogio relogio;
+
+  /** Sem contas a pagar no contexto (testes que só olham lançamentos). */
   public AiContextoService(DashboardRepository dashboardRepository) {
+    this(dashboardRepository, null, new Relogio());
+  }
+
+  @Autowired
+  public AiContextoService(
+      DashboardRepository dashboardRepository,
+      ContaAPagarRepository contaAPagarRepository,
+      Relogio relogio) {
     this.dashboardRepository = dashboardRepository;
+    this.contaAPagarRepository = contaAPagarRepository;
+    this.relogio = relogio;
   }
 
   /**
@@ -58,7 +76,7 @@ public class AiContextoService {
       return "";
     }
 
-    LocalDate hoje = LocalDate.now(FUSO);
+    LocalDate hoje = relogio.hoje();
     StringBuilder sb = new StringBuilder();
 
     sb.append("Totais por mês (entradas / saídas / saldo):\n");
@@ -97,7 +115,29 @@ public class AiContextoService {
         .append("):\n");
     categorias(sb, empresaId, usuarioId, inicioAnterior);
 
+    contasAPagar(sb, empresaId, usuarioId, hoje);
+
     return sb.toString();
+  }
+
+  /** Só os dois agregados das contas em aberto; detalhes pela ferramenta listar_contas_a_pagar. */
+  private void contasAPagar(StringBuilder sb, Long empresaId, Long usuarioId, LocalDate hoje) {
+    if (contaAPagarRepository == null || usuarioId == null) {
+      return;
+    }
+    BigDecimal vencido =
+        contaAPagarRepository.somaEmAbertoAte(empresaId, usuarioId, hoje.minusDays(1));
+    BigDecimal aVencer =
+        contaAPagarRepository.somaEmAbertoEntre(
+            empresaId, usuarioId, hoje, hoje.plusDays(DIAS_A_VENCER));
+    sb.append("\nContas a pagar em aberto:\n")
+        .append("- vencido: ")
+        .append(formatarMoeda(vencido))
+        .append("\n- a vencer nos próximos ")
+        .append(DIAS_A_VENCER)
+        .append(" dias: ")
+        .append(formatarMoeda(aVencer))
+        .append("\n");
   }
 
   /** Totais por categoria (saídas e entradas) do mês que começa em {@code inicio}. */

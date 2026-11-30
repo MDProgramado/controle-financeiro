@@ -49,6 +49,30 @@ class AiContextoServiceTest {
   }
 
   @Test
+  @DisplayName("contas a pagar: só os agregados vencido e a vencer em 7 dias, com datas de SP")
+  void contasAPagarSoAgregados() {
+    com.controlefinanceiro.conta.ContaAPagarRepository contas =
+        mock(com.controlefinanceiro.conta.ContaAPagarRepository.class);
+    java.time.LocalDate hoje = java.time.LocalDate.of(2026, 11, 30);
+    when(contas.somaEmAbertoAte(1L, 7L, hoje.minusDays(1))).thenReturn(new BigDecimal("320.00"));
+    when(contas.somaEmAbertoEntre(1L, 7L, hoje, hoje.plusDays(7)))
+        .thenReturn(new BigDecimal("1500.00"));
+    // 23h30 de 30/11 em São Paulo já é 01/12 em UTC: o "hoje" tem de ser 30/11.
+    com.controlefinanceiro.common.Relogio relogio =
+        com.controlefinanceiro.common.Relogio.fixo(java.time.Instant.parse("2026-12-01T02:30:00Z"));
+
+    String contexto = new AiContextoService(dashboard(), contas, relogio).montarContexto(1L, 7L);
+
+    assertThat(contexto)
+        .contains("Contas a pagar em aberto")
+        .contains("vencido: R$ 320,00")
+        .contains("a vencer nos próximos 7 dias: R$ 1.500,00");
+    verify(contas).somaEmAbertoAte(1L, 7L, hoje.minusDays(1));
+    verify(contas).somaEmAbertoEntre(1L, 7L, hoje, hoje.plusDays(7));
+    org.mockito.Mockito.verifyNoMoreInteractions(contas);
+  }
+
+  @Test
   @DisplayName("contexto tem só totais do mês atual e anterior e categorias do mês atual")
   void contextoMinimo() {
     DashboardRepository dashboard = dashboard();

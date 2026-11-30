@@ -3,6 +3,7 @@ package com.controlefinanceiro.ai.springai;
 import com.controlefinanceiro.ai.AiResponse;
 import com.controlefinanceiro.ai.SanitizadorPrompt;
 import com.controlefinanceiro.ai.tools.ContextoFerramenta;
+import com.controlefinanceiro.ai.tools.FerramentaContasAPagar;
 import com.controlefinanceiro.ai.tools.FerramentasFinanceiras;
 import com.controlefinanceiro.ai.tools.ResultadoFerramenta;
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,9 +47,17 @@ public class FerramentasIa {
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   private final FerramentasFinanceiras financeiras;
+  private final FerramentaContasAPagar contasAPagar;
 
+  /** Sem a ferramenta de contas a pagar (testes das demais ferramentas). */
   public FerramentasIa(FerramentasFinanceiras financeiras) {
+    this(financeiras, null);
+  }
+
+  @Autowired
+  public FerramentasIa(FerramentasFinanceiras financeiras, FerramentaContasAPagar contasAPagar) {
     this.financeiras = financeiras;
+    this.contasAPagar = contasAPagar;
   }
 
   /** ToolContext de uma mensagem: tenant do JWT e o coletor de citações/uso. */
@@ -185,6 +195,41 @@ public class FerramentasIa {
       args.put("topK", topK);
     }
     return executar(args, contexto, financeiras::consultarBaseConhecimento);
+  }
+
+  @Tool(
+      resultConverter = ResultadoTextoConverter.class,
+      name = "listar_contas_a_pagar",
+      description =
+          "Contas a pagar do usuário: totais (vencido e a vencer nos próximos 7 dias) e até 10"
+              + " contas, primeiro as próximas a vencer (por vencimento) e depois as vencidas. Use"
+              + " para perguntas sobre contas, boletos e vencimentos.")
+  public String listarContasAPagar(
+      @ToolParam(
+              description =
+                  "PENDENTE (ainda não venceu), VENCIDO, PAGO ou EM_ABERTO (pendente + vencido)."
+                      + " Padrão: EM_ABERTO.",
+              required = false)
+          String status,
+      @ToolParam(description = "Vencimento a partir de (YYYY-MM-DD).", required = false)
+          String vencimentoDe,
+      @ToolParam(description = "Vencimento até (YYYY-MM-DD).", required = false)
+          String vencimentoAte,
+      ToolContext contexto) {
+    if (contasAPagar == null) {
+      throw new IllegalStateException("Ferramenta de contas a pagar indisponível");
+    }
+    ObjectNode args = args();
+    if (status != null) {
+      args.put("status", status);
+    }
+    if (vencimentoDe != null) {
+      args.put("vencimentoDe", vencimentoDe);
+    }
+    if (vencimentoAte != null) {
+      args.put("vencimentoAte", vencimentoAte);
+    }
+    return executar(args, contexto, contasAPagar::listar);
   }
 
   private static ObjectNode args() {

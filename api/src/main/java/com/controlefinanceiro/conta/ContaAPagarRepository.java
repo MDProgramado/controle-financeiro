@@ -69,4 +69,28 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
           + " and c.usuario.id = :usuarioId group by c.faturaId")
   List<Object[]> resumoPorFatura(
       @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
+
+  /**
+   * Soma das contas em aberto (não pagas) do usuário com vencimento até {@code ate}, inclusive.
+   * Conta sem vencimento não entra. Sem parâmetro nulo: o Postgres não infere o tipo de um {@code
+   * :x is null} com data nula.
+   */
+  @Query(
+      "select coalesce(sum(c.valor), 0) from ContaAPagar c where c.empresa.id = :empresaId"
+          + " and c.usuario.id = :usuarioId and c.pago = false and c.vencimento <= :ate")
+  java.math.BigDecimal somaEmAbertoAte(
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("ate") LocalDate ate);
+
+  /** Soma das contas em aberto (não pagas) do usuário com vencimento em {@code [de, ate]}. */
+  @Query(
+      "select coalesce(sum(c.valor), 0) from ContaAPagar c where c.empresa.id = :empresaId"
+          + " and c.usuario.id = :usuarioId and c.pago = false"
+          + " and c.vencimento >= :de and c.vencimento <= :ate")
+  java.math.BigDecimal somaEmAbertoEntre(
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("de") LocalDate de,
+      @Param("ate") LocalDate ate);
 }
