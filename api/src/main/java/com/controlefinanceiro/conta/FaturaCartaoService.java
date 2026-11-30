@@ -105,6 +105,7 @@ public class FaturaCartaoService {
         c.setPago(true);
         c.setPagoEm(relogio.agora());
         c.setLancamentoId(lancamentoId);
+        c.setPagoViaFatura(true);
       }
     }
     contaRepository.saveAllAndFlush(pendentes);
@@ -114,7 +115,11 @@ public class FaturaCartaoService {
   @Transactional
   public FaturaCartaoResponse estornar(Long faturaId, Long empresaId, Long usuarioId) {
     FaturaCartao fatura = fatura(faturaId, empresaId, usuarioId);
-    List<ContaAPagar> pagas = contaRepository.travarDaFatura(faturaId, empresaId, usuarioId, true);
+    // Só as pagas PELA FATURA: a baixa feita antes, conta a conta, fica como está.
+    List<ContaAPagar> pagas =
+        contaRepository.travarDaFatura(faturaId, empresaId, usuarioId, true).stream()
+            .filter(ContaAPagar::isPagoViaFatura)
+            .toList();
     if (pagas.isEmpty()) {
       throw new OperacaoConflitanteException("Esta fatura não tem contas pagas para desfazer.");
     }
@@ -126,12 +131,13 @@ public class FaturaCartaoService {
       c.setPago(false);
       c.setPagoEm(null);
       c.setLancamentoId(null);
+      c.setPagoViaFatura(false);
     }
     // Desvincula ANTES de excluir: as contas referenciam os lançamentos (FK).
     contaRepository.saveAllAndFlush(pagas);
     for (Long lancamentoId : lancamentos) {
       // Segurança: só exclui o lançamento que nenhuma outra conta ainda referencia.
-      if (contaRepository.contarPorLancamento(lancamentoId) == 0) {
+      if (contaRepository.contarPorLancamento(lancamentoId, empresaId, usuarioId) == 0) {
         lancamentoService.excluir(lancamentoId, empresaId, usuarioId);
       }
     }

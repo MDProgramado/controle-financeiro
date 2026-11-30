@@ -40,9 +40,15 @@ export function FaturasCartao({ versao, onAlterado }: FaturasCartaoProps) {
   useEffect(() => {
     let ativo = true;
     fetch("/api/faturas-cartao")
-      .then((r) => (r.ok ? (r.json() as Promise<FaturaCartaoItem[]>) : []))
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json() as Promise<FaturaCartaoItem[]>;
+      })
       .then((lista) => {
-        if (ativo) setFaturas(lista.filter((f) => f.itens > 0));
+        if (ativo) {
+          setErro(null);
+          setFaturas(lista.filter((f) => f.itens > 0));
+        }
       })
       .catch(() => {
         if (ativo) setErro("Não foi possível carregar as faturas.");
@@ -53,6 +59,15 @@ export function FaturasCartao({ versao, onAlterado }: FaturasCartaoProps) {
   }, [versao]);
 
   const acao = async (id: number, operacao: "pagar" | "estornar") => {
+    if (
+      operacao === "estornar" &&
+      !window.confirm(
+        "Desfazer o pagamento da fatura? Os lançamentos da fatura serão excluídos e as contas" +
+          " pagas por ela voltam a pendentes. Baixas feitas conta a conta continuam.",
+      )
+    ) {
+      return;
+    }
     setErro(null);
     setOcupadaId(id);
     try {

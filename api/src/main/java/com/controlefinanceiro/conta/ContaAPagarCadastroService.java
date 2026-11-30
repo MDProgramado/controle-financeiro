@@ -79,6 +79,11 @@ public class ContaAPagarCadastroService {
       throw new OperacaoConflitanteException(
           "Esta conta já está paga. Para %s, desfaça a baixa antes.".formatted(acao));
     }
+    if (!ORIGEM_MANUAL.equals(conta.getOrigem())) {
+      // Item importado (fatura/extrato): mexer nele descasaria do documento de origem.
+      throw new OperacaoConflitanteException(
+          "Esta conta veio de uma importação e não pode ser alterada aqui.");
+    }
     return conta;
   }
 

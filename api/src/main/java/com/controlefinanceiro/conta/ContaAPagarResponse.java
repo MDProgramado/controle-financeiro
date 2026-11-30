@@ -16,7 +16,8 @@ public record ContaAPagarResponse(
     OffsetDateTime pagoEm,
     Long faturaId,
     Integer parcelaAtual,
-    Integer parcelaTotal) {
+    Integer parcelaTotal,
+    String origem) {
 
   /**
    * @param hoje data de hoje em America/Sao_Paulo (do {@code Relogio}), nunca a do servidor: às 22h
@@ -35,7 +36,8 @@ public record ContaAPagarResponse(
         conta.getPagoEm(),
         conta.getFaturaId(),
         conta.getParcelaAtual(),
-        conta.getParcelaTotal());
+        conta.getParcelaTotal(),
+        conta.getOrigem());
   }
 
   private static String status(ContaAPagar conta, LocalDate hoje) {

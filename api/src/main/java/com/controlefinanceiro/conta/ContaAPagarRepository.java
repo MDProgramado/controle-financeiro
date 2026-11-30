@@ -26,7 +26,7 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
       @Param("id") Long id, @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
 
   @Query(
-      "select c from ContaAPagar c where c.empresa.id = :empresaId"
+      "select c from ContaAPagar c left join fetch c.categoria where c.empresa.id = :empresaId"
           + " and c.usuario.id = :usuarioId"
           + " and (:pago is null or c.pago = :pago)"
           + " and (:vencimentoDe is null or c.vencimento >= :vencimentoDe)"
@@ -53,9 +53,14 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
       @Param("usuarioId") Long usuarioId,
       @Param("pago") boolean pago);
 
-  /** Quantas contas apontam para o lançamento (mais de uma = pago junto com a fatura). */
-  @Query("select count(c) from ContaAPagar c where c.lancamentoId = :lancamentoId")
-  long contarPorLancamento(@Param("lancamentoId") Long lancamentoId);
+  /** Quantas contas do usuário ainda apontam para o lançamento. */
+  @Query(
+      "select count(c) from ContaAPagar c where c.lancamentoId = :lancamentoId"
+          + " and c.empresa.id = :empresaId and c.usuario.id = :usuarioId")
+  long contarPorLancamento(
+      @Param("lancamentoId") Long lancamentoId,
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId);
 
   /** Resumo das contas de cada fatura do usuário: [faturaId, itens, pagos, soma dos valores]. */
   @Query(

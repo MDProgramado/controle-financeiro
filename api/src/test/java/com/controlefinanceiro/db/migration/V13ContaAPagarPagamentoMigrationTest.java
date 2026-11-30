@@ -42,8 +42,11 @@ class V13ContaAPagarPagamentoMigrationTest {
     assertThat(indices()).contains("idx_conta_a_pagar_empresa_usuario_pago");
     assertThat(restricoes("conta_a_pagar", "f"))
         .anyMatch(def -> def.contains("FOREIGN KEY (lancamento_id) REFERENCES lancamento(id)"));
+    // A UNIQUE (lancamento_id) da V13 foi trocada na V19 por índice comum: pagar a fatura inteira
+    // liga N contas ao lançamento da categoria (CP-2).
     assertThat(restricoes("conta_a_pagar", "u"))
-        .anyMatch(def -> def.contains("UNIQUE (lancamento_id)"));
+        .noneMatch(def -> def.contains("UNIQUE (lancamento_id)"));
+    assertThat(indices()).contains("idx_conta_a_pagar_lancamento");
   }
 
   private List<String> colunas(String tabela) {

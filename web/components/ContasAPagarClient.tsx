@@ -27,6 +27,7 @@ export interface ContaAPagarItem {
   faturaId?: number | null;
   parcelaAtual?: number | null;
   parcelaTotal?: number | null;
+  origem?: string;
 }
 
 interface ContasAPagarClientProps {
@@ -39,6 +40,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
   const [busca, setBusca] = useState("");
   const [pagandoId, setPagandoId] = useState<string | null>(null);
   const [estornandoId, setEstornandoId] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [formulario, setFormulario] = useState<{ conta: ContaEmEdicao | null } | null>(null);
   const [versao, setVersao] = useState(0);
 
@@ -127,6 +129,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
   const handleExcluir = async (conta: ContaAPagarItem) => {
     if (!window.confirm(`Excluir a conta "${conta.descricao}"?`)) return;
     setErroBaixa(null);
+    setExcluindoId(conta.id);
     try {
       const res = await fetch(`/api/contas-a-pagar/${conta.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -135,6 +138,8 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
       atualizar();
     } catch (err) {
       setErroBaixa(err instanceof Error ? err.message : "Erro ao excluir a conta.");
+    } finally {
+      setExcluindoId(null);
     }
   };
 
@@ -301,6 +306,8 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                   <TableCell className="text-right px-4">
                     {conta.status !== "PAGO" ? (
                       <div className="flex justify-end gap-2">
+                      {conta.origem === "MANUAL" && (
+                      <>
                       <button
                         type="button"
                         onClick={() => setFormulario({ conta })}
@@ -310,11 +317,14 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                       </button>
                       <button
                         type="button"
+                        disabled={excluindoId === conta.id}
                         onClick={() => handleExcluir(conta)}
-                        className="rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+                        className="rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
                       >
-                        Excluir
+                        {excluindoId === conta.id ? "Excluindo…" : "Excluir"}
                       </button>
+                      </>
+                      )}
                       <button
                         type="button"
                         disabled={pagandoId === conta.id}

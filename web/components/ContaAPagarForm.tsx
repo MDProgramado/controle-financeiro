@@ -48,7 +48,14 @@ export function ContaAPagarForm({ conta, onSalvo, onCancelar }: ContaAPagarFormP
     fetch("/api/categorias")
       .then((r) => (r.ok ? (r.json() as Promise<Categoria[]>) : []))
       .then((lista) => {
-        if (ativo) setCategorias(lista.filter((c) => c.tipo === "SAIDA" && c.ativo));
+        // Inativa só aparece se for a categoria atual da conta (edição).
+        if (ativo) {
+          setCategorias(
+            lista.filter(
+              (c) => c.tipo === "SAIDA" && (c.ativo || c.id === conta?.categoriaId),
+            ),
+          );
+        }
       })
       .catch(() => {
         if (ativo) setErro("Não foi possível carregar as categorias.");
@@ -56,7 +63,7 @@ export function ContaAPagarForm({ conta, onSalvo, onCancelar }: ContaAPagarFormP
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [conta?.categoriaId]);
 
   const salvar = async (evento: React.FormEvent) => {
     evento.preventDefault();

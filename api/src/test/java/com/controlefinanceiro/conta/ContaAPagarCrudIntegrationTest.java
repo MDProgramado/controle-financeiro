@@ -296,6 +296,74 @@ class ContaAPagarCrudIntegrationTest {
   }
 
   @Test
+  @DisplayName(
+      "conta única da categoria paga com a fatura: desfazer só ela também → 409 (marcada pela"
+          + " fatura)")
+  void contaUnicaDaCategoriaPagaComAFatura() {
+    Long fatura = fatura(usuarioId, "cp2-fatura-3");
+    contaDireta(usuarioId, fatura, categoriaA, "10.00");
+    Long unica = contaDireta(usuarioId, fatura, categoriaB, "30.00");
+    enviar(HttpMethod.POST, "/api/faturas-cartao/" + fatura + "/pagar", null);
+
+    ResponseEntity<String> r =
+        enviar(HttpMethod.POST, "/api/contas-a-pagar/" + unica + "/estornar", null);
+
+    assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(contar("SELECT count(*) FROM conta_a_pagar WHERE fatura_id = ? AND pago", fatura))
+        .isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("desfazer a fatura não desfaz a baixa feita antes, conta a conta")
+  void desfazerFaturaPreservaBaixaIndividual() {
+    Long fatura = fatura(usuarioId, "cp2-fatura-4");
+    Long avulsa = contaDireta(usuarioId, fatura, categoriaA, "10.00");
+    contaDireta(usuarioId, fatura, categoriaB, "30.00");
+    pagar(avulsa);
+    Long lancamentoAvulsa = lancamentoDa(avulsa);
+    enviar(HttpMethod.POST, "/api/faturas-cartao/" + fatura + "/pagar", null);
+
+    ResponseEntity<String> r =
+        enviar(HttpMethod.POST, "/api/faturas-cartao/" + fatura + "/estornar", null);
+
+    assertThat(r.getStatusCode()).as(r.getBody()).isEqualTo(HttpStatus.OK);
+    assertThat(lancamentoDa(avulsa)).isEqualTo(lancamentoAvulsa);
+    assertThat(contar("SELECT count(*) FROM lancamento WHERE id = ?", lancamentoAvulsa))
+        .isEqualTo(1);
+    assertThat(contar("SELECT count(*) FROM conta_a_pagar WHERE fatura_id = ? AND pago", fatura))
+        .isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("item importado (origem CARTAO/EXTRATO) não se edita nem se exclui: 409")
+  void itemImportadoNaoSeEdita() {
+    Long importada = contaDireta(usuarioId, null, categoriaA, "40.00");
+
+    assertThat(
+            enviar(
+                    HttpMethod.PUT,
+                    "/api/contas-a-pagar/" + importada,
+                    corpo("Mudada", "1.00", "2026-12-10", categoriaA, null, null))
+                .getStatusCode())
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(enviar(HttpMethod.DELETE, "/api/contas-a-pagar/" + importada, null).getStatusCode())
+        .isEqualTo(HttpStatus.CONFLICT);
+  }
+
+  @Test
+  @DisplayName("fatura inexistente → 404; desfazer fatura sem contas pagas → 409")
+  void faturaInexistenteESemPagas() {
+    assertThat(enviar(HttpMethod.POST, "/api/faturas-cartao/999999999/pagar", null).getStatusCode())
+        .isEqualTo(HttpStatus.NOT_FOUND);
+    Long fatura = fatura(usuarioId, "cp2-fatura-5");
+    contaDireta(usuarioId, fatura, categoriaA, "10.00");
+    assertThat(
+            enviar(HttpMethod.POST, "/api/faturas-cartao/" + fatura + "/estornar", null)
+                .getStatusCode())
+        .isEqualTo(HttpStatus.CONFLICT);
+  }
+
+  @Test
   @DisplayName("isolamento: pagar/desfazer fatura de outro usuário → 404")
   void isolamentoFatura() {
     Long outro = outroUsuario();

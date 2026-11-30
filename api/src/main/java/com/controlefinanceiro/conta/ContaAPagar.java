@@ -79,6 +79,18 @@ public class ContaAPagar {
   @Column(name = "lancamento_id")
   private Long lancamentoId;
 
+  /** Paga pela fatura inteira (um lançamento por categoria), não pela baixa individual. */
+  @Column(name = "pago_via_fatura", nullable = false)
+  private boolean pagoViaFatura;
+
+  public boolean isPagoViaFatura() {
+    return pagoViaFatura;
+  }
+
+  public void setPagoViaFatura(boolean pagoViaFatura) {
+    this.pagoViaFatura = pagoViaFatura;
+  }
+
   @Version
   @Column(nullable = false)
   private int versao;
