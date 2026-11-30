@@ -1,13 +1,15 @@
 package com.controlefinanceiro.whatsapp;
 
-import com.controlefinanceiro.categoria.CategoriaService;
-import com.controlefinanceiro.common.AcessoNegadoException;
-import com.controlefinanceiro.common.NaoAutorizadoException;
+import com.controlefinanceiro.ai.RespostasIa;
+import com.controlefinanceiro.common.Relogio;
 import com.controlefinanceiro.lancamento.LancamentoRequest;
 import com.controlefinanceiro.lancamento.LancamentoService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,30 +20,61 @@ import org.springframework.transaction.annotation.Transactional;
  * Confirmação/cancelamento de pendências WhatsApp em transação curta.
  *
  * <p>Nenhum envio para a Meta deve ocorrer dentro destas transações; o chamador envia após commit.
+ * A categoria do lançamento é a resolvida na proposta ({@link CategoriaDaProposta}); pendência
+ * antiga, sem categoria gravada, é resolvida aqui pelo mesmo caminho.
  */
 @Service
 public class WhatsappConfirmacaoService {
 
+  static final String TODOS = "todos";
+
+  /** Chave, na proposta, da mensagem de origem: o "todos" vale só para o lote do último resumo. */
+  static final String LOTE = "lote";
+
+  private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
   private final WhatsappConfirmacaoPendenteRepository confirmacaoRepository;
   private final UsuarioTelefoneRepository telefoneRepository;
   private final LancamentoService lancamentoService;
-  private final CategoriaService categoriaService;
+  private final CategoriaDaProposta categoriaDaProposta;
+  private final Relogio relogio;
 
   public WhatsappConfirmacaoService(
       WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
       UsuarioTelefoneRepository telefoneRepository,
       LancamentoService lancamentoService,
-      CategoriaService categoriaService) {
+      CategoriaDaProposta categoriaDaProposta,
+      Relogio relogio) {
     this.confirmacaoRepository = confirmacaoRepository;
     this.telefoneRepository = telefoneRepository;
     this.lancamentoService = lancamentoService;
-    this.categoriaService = categoriaService;
+    this.categoriaDaProposta = categoriaDaProposta;
+    this.relogio = relogio;
+  }
+
+  /**
+   * Cria as pendências de UMA mensagem numa transação só: ou todas, ou nenhuma (sem pendência órfã
+   * se a segunda falhar). Devolve os ids na ordem das propostas.
+   */
+  @Transactional
+  public List<Long> criarPendencias(
+      UsuarioTelefone telefone, List<String> propostasJson, OffsetDateTime expiraEm) {
+    List<Long> ids = new ArrayList<>();
+    for (String proposta : propostasJson) {
+      WhatsappConfirmacaoPendente pendencia = new WhatsappConfirmacaoPendente();
+      pendencia.setUsuarioTelefone(telefone);
+      pendencia.setProposta(proposta);
+      pendencia.setExpiraEm(expiraEm);
+      pendencia.setStatus("PENDENTE");
+      ids.add(confirmacaoRepository.saveAndFlush(pendencia).getId());
+    }
+    return ids;
   }
 
   @Transactional
   public WhatsappConfirmacaoResultado processarConfirmacaoTexto(
       String messageId, String from, String texto) {
-    UsuarioTelefone telefone = telefoneRepository.findComIdentidadeByNumeroE164(from).orElse(null);
+    UsuarioTelefone telefone = telefoneRepository.buscarRemetente(from).orElse(null);
     if (telefone == null) {
       return WhatsappConfirmacaoResultado.semEnvio("REJEITADA");
     }
@@ -49,11 +82,18 @@ public class WhatsappConfirmacaoService {
         messageId, from, texto, telefone.getEmpresa().getId(), telefone.getUsuario().getId());
   }
 
+  /** "sim", "não", "sim 12", "não 12", "sim todos" ou "não todos". */
   @Transactional
   public WhatsappConfirmacaoResultado processarConfirmacaoTexto(
       String messageId, String from, String texto, Long empresaId, Long usuarioId) {
     String[] partes = texto.trim().split("\\s+");
     String acao = partes[0].toLowerCase(java.util.Locale.ROOT);
+    boolean cancelar = "não".equals(acao) || "nao".equals(acao);
+    if (partes.length > 1 && TODOS.equalsIgnoreCase(partes[1])) {
+      return cancelar
+          ? cancelarTodos(from, empresaId, usuarioId)
+          : confirmarTodos(messageId, from, empresaId, usuarioId);
+    }
     Long confirmacaoId = null;
     try {
       if (partes.length > 1) {
@@ -62,7 +102,7 @@ public class WhatsappConfirmacaoService {
     } catch (NumberFormatException e) {
       return WhatsappConfirmacaoResultado.semEnvio("REJEITADA");
     }
-    if ("não".equals(acao) || "nao".equals(acao)) {
+    if (cancelar) {
       return cancelarLancamento(messageId, from, confirmacaoId, empresaId, usuarioId);
     }
     return confirmarLancamento(messageId, from, confirmacaoId, empresaId, usuarioId);
@@ -71,7 +111,7 @@ public class WhatsappConfirmacaoService {
   @Transactional
   public WhatsappConfirmacaoResultado confirmarLancamento(
       String messageId, String from, Long confirmacaoId) {
-    UsuarioTelefone telefone = telefoneRepository.findComIdentidadeByNumeroE164(from).orElse(null);
+    UsuarioTelefone telefone = telefoneRepository.buscarRemetente(from).orElse(null);
     if (telefone == null) {
       return WhatsappConfirmacaoResultado.semEnvio("REJEITADA");
     }
@@ -86,27 +126,20 @@ public class WhatsappConfirmacaoService {
   @Transactional
   public WhatsappConfirmacaoResultado confirmarLancamento(
       String messageId, String from, Long confirmacaoId, Long empresaId, Long usuarioId) {
-    Optional<UsuarioTelefone> telefoneOpt = telefoneRepository.findComIdentidadeByNumeroE164(from);
+    Optional<UsuarioTelefone> telefoneOpt = telefoneDoRemetente(from, empresaId, usuarioId);
     if (telefoneOpt.isEmpty()) {
-      return WhatsappConfirmacaoResultado.semEnvio("REJEITADA");
+      return rejeicaoDeIdentidade(from);
     }
-    UsuarioTelefone telefone = telefoneOpt.get();
-    if (!identidadeValida(telefone)
-        || !Objects.equals(usuarioId, telefone.getUsuario().getId())
-        || !Objects.equals(empresaId, telefone.getEmpresa().getId())) {
-      return WhatsappConfirmacaoResultado.comEnvio(
-          "REJEITADA", "Este número não está autorizado para esta empresa/usuário.");
-    }
-    Long telefoneId = telefone.getId();
+    Long telefoneId = telefoneOpt.get().getId();
 
     Optional<WhatsappConfirmacaoPendente> pendenciaOpt =
-        buscarPendencia(telefoneId, confirmacaoId, "sim", empresaId, usuarioId);
+        buscarPendencia(telefoneId, confirmacaoId, empresaId, usuarioId);
     if (pendenciaOpt.isEmpty()) {
       return resultadoBusca(telefoneId, confirmacaoId, "sim");
     }
     WhatsappConfirmacaoPendente pendencia = pendenciaOpt.get();
     Long pendenciaId = pendencia.getId();
-    OffsetDateTime agora = OffsetDateTime.now();
+    OffsetDateTime agora = relogio.agora();
 
     if (pendencia.getExpiraEm() != null && !pendencia.getExpiraEm().isAfter(agora)) {
       if (confirmacaoRepository.expirar(pendenciaId, telefoneId, agora) == 1) {
@@ -117,39 +150,81 @@ public class WhatsappConfirmacaoService {
           "DUPLICADA", "Este lançamento já foi processado.");
     }
 
-    Map<String, Object> proposta = parseJson(pendencia.getProposta());
-    String tipo = (String) proposta.get("tipo");
-    BigDecimal valor = new BigDecimal((String) proposta.get("valor"));
-    LocalDate data = LocalDate.parse((String) proposta.get("data"));
-    String descricao = (String) proposta.getOrDefault("descricao", "");
-    String categoriaSugerida = (String) proposta.getOrDefault("categoriaSugerida", "");
-
-    Long categoriaId = resolverCategoria(empresaId, categoriaSugerida, tipo);
-    if (categoriaId == null) {
-      return WhatsappConfirmacaoResultado.comEnvio(
-          "CATEGORIA_NAO_ENCONTRADA",
-          "Categoria '%s' não encontrada. Informe uma categoria válida."
-              .formatted(categoriaSugerida));
-    }
-
     if (confirmacaoRepository.confirmar(pendenciaId, telefoneId, agora) == 0) {
       return WhatsappConfirmacaoResultado.comEnvio(
           "DUPLICADA", "Este lançamento já foi processado.");
     }
+    String gravado = gravar(pendencia, empresaId, usuarioId, messageId);
+    return WhatsappConfirmacaoResultado.comEnvio("GRAVADA", "Lançamento gravado: " + gravado + ".");
+  }
 
-    LancamentoRequest request = new LancamentoRequest(categoriaId, tipo, valor, data, descricao);
-    lancamentoService.criarComCanal(empresaId, usuarioId, request, "WHATSAPP", messageId);
+  /**
+   * "sim todos": grava todas as pendências do telefone, cada uma num lançamento. Pendência vencida
+   * expira. Numa transação só: falha em uma não deixa metade gravada.
+   */
+  @Transactional
+  public WhatsappConfirmacaoResultado confirmarTodos(
+      String messageId, String from, Long empresaId, Long usuarioId) {
+    Optional<UsuarioTelefone> telefoneOpt = telefoneDoRemetente(from, empresaId, usuarioId);
+    if (telefoneOpt.isEmpty()) {
+      return rejeicaoDeIdentidade(from);
+    }
+    Long telefoneId = telefoneOpt.get().getId();
+    OffsetDateTime agora = relogio.agora();
+    List<String> gravados = new ArrayList<>();
+    int expirados = 0;
+    for (WhatsappConfirmacaoPendente p : pendentesDoUsuario(telefoneId, empresaId, usuarioId)) {
+      if (p.getExpiraEm() != null && !p.getExpiraEm().isAfter(agora)) {
+        expirados += confirmacaoRepository.expirar(p.getId(), telefoneId, agora);
+        continue;
+      }
+      if (confirmacaoRepository.confirmar(p.getId(), telefoneId, agora) == 1) {
+        // message_id_origem é único por empresa: um por pendência da mesma mensagem.
+        gravados.add(gravar(p, empresaId, usuarioId, messageId + "#" + p.getId()));
+      }
+    }
+    if (gravados.isEmpty()) {
+      return expirados > 0
+          ? WhatsappConfirmacaoResultado.comEnvio(
+              "EXPIRADA", "Os lançamentos pendentes expiraram. Envie novamente.")
+          : WhatsappConfirmacaoResultado.comEnvio("DUPLICADA", "Não há lançamentos pendentes.");
+    }
+    StringBuilder texto = new StringBuilder();
+    texto
+        .append(gravados.size())
+        .append(gravados.size() == 1 ? " lançamento gravado:\n" : " lançamentos gravados:\n");
+    gravados.forEach(g -> texto.append("- ").append(g).append('\n'));
+    if (expirados > 0) {
+      texto.append(expirados).append(" expirado(s); envie de novo se quiser gravar.");
+    }
+    return WhatsappConfirmacaoResultado.comEnvio("GRAVADA", texto.toString().strip());
+  }
 
+  /** "não todos": cancela todas as pendências do telefone. */
+  @Transactional
+  public WhatsappConfirmacaoResultado cancelarTodos(String from, Long empresaId, Long usuarioId) {
+    Optional<UsuarioTelefone> telefoneOpt = telefoneDoRemetente(from, empresaId, usuarioId);
+    if (telefoneOpt.isEmpty()) {
+      return rejeicaoDeIdentidade(from);
+    }
+    Long telefoneId = telefoneOpt.get().getId();
+    int cancelados = 0;
+    for (WhatsappConfirmacaoPendente p : pendentesDoUsuario(telefoneId, empresaId, usuarioId)) {
+      cancelados += confirmacaoRepository.cancelar(p.getId(), telefoneId);
+    }
+    if (cancelados == 0) {
+      return WhatsappConfirmacaoResultado.comEnvio("DUPLICADA", "Não há lançamentos pendentes.");
+    }
     return WhatsappConfirmacaoResultado.comEnvio(
-        "GRAVADA",
-        "Lançamento gravado com sucesso: %s de %s em %s."
-            .formatted(tipo, valor.toPlainString(), data));
+        "CANCELADA",
+        (cancelados == 1 ? "1 lançamento cancelado" : cancelados + " lançamentos cancelados")
+            + ". Nenhum valor foi gravado.");
   }
 
   @Transactional
   public WhatsappConfirmacaoResultado cancelarLancamento(
       String messageId, String from, Long confirmacaoId) {
-    UsuarioTelefone telefone = telefoneRepository.findComIdentidadeByNumeroE164(from).orElse(null);
+    UsuarioTelefone telefone = telefoneRepository.buscarRemetente(from).orElse(null);
     if (telefone == null) {
       return WhatsappConfirmacaoResultado.semEnvio("REJEITADA");
     }
@@ -164,21 +239,14 @@ public class WhatsappConfirmacaoService {
   @Transactional
   public WhatsappConfirmacaoResultado cancelarLancamento(
       String messageId, String from, Long confirmacaoId, Long empresaId, Long usuarioId) {
-    Optional<UsuarioTelefone> telefoneOpt = telefoneRepository.findComIdentidadeByNumeroE164(from);
+    Optional<UsuarioTelefone> telefoneOpt = telefoneDoRemetente(from, empresaId, usuarioId);
     if (telefoneOpt.isEmpty()) {
-      return WhatsappConfirmacaoResultado.semEnvio("REJEITADA");
+      return rejeicaoDeIdentidade(from);
     }
-    UsuarioTelefone telefone = telefoneOpt.get();
-    if (!identidadeValida(telefone)
-        || !Objects.equals(usuarioId, telefone.getUsuario().getId())
-        || !Objects.equals(empresaId, telefone.getEmpresa().getId())) {
-      return WhatsappConfirmacaoResultado.comEnvio(
-          "REJEITADA", "Este número não está autorizado para esta empresa/usuário.");
-    }
-    Long telefoneId = telefone.getId();
+    Long telefoneId = telefoneOpt.get().getId();
 
     Optional<WhatsappConfirmacaoPendente> pendenciaOpt =
-        buscarPendencia(telefoneId, confirmacaoId, "não", empresaId, usuarioId);
+        buscarPendencia(telefoneId, confirmacaoId, empresaId, usuarioId);
     if (pendenciaOpt.isEmpty()) {
       return resultadoBusca(telefoneId, confirmacaoId, "não");
     }
@@ -188,6 +256,89 @@ public class WhatsappConfirmacaoService {
           "CANCELADA", "Lançamento cancelado. Nenhum valor foi gravado.");
     }
     return WhatsappConfirmacaoResultado.comEnvio("DUPLICADA", "Este lançamento já foi processado.");
+  }
+
+  /**
+   * Grava o lançamento da pendência (já marcada CONFIRMADA) e devolve a descrição para o usuário.
+   * Usa a categoria resolvida na proposta; pendência antiga, sem ela, resolve agora.
+   */
+  private String gravar(
+      WhatsappConfirmacaoPendente pendencia,
+      Long empresaId,
+      Long usuarioId,
+      String messageIdOrigem) {
+    Map<String, Object> proposta = parseJson(pendencia.getProposta());
+    String tipo = (String) proposta.get("tipo");
+    BigDecimal valor = new BigDecimal((String) proposta.get("valor"));
+    LocalDate data = LocalDate.parse((String) proposta.get("data"));
+    String descricao = (String) proposta.getOrDefault("descricao", "");
+    Long categoriaId = paraLong(proposta.get("categoriaId"));
+    String categoriaNome = (String) proposta.get("categoriaNome");
+    // A categoria pode ter sido excluída ou mudado de tipo nas 24h da pendência: resolve de novo.
+    if (categoriaId == null || !categoriaDaProposta.valida(empresaId, categoriaId, tipo)) {
+      CategoriaDaProposta.Resolvida resolvida =
+          categoriaDaProposta.resolver(empresaId, (String) proposta.get("categoriaSugerida"), tipo);
+      categoriaId = resolvida.id();
+      categoriaNome = resolvida.nome();
+    }
+
+    lancamentoService.criarComCanal(
+        empresaId,
+        usuarioId,
+        new LancamentoRequest(categoriaId, tipo, valor, data, descricao),
+        "WHATSAPP",
+        messageIdOrigem);
+    return ("ENTRADA".equals(tipo) ? "Entrada" : "Saída")
+        + " de "
+        + RespostasIa.formatarMoeda(valor)
+        + " em "
+        + data.format(DATA_BR)
+        + (categoriaNome == null ? "" : " — " + categoriaNome);
+  }
+
+  /**
+   * Telefone do remetente, desde que pertença a esta empresa/usuário e a identidade seja válida.
+   */
+  private Optional<UsuarioTelefone> telefoneDoRemetente(
+      String from, Long empresaId, Long usuarioId) {
+    return telefoneRepository
+        .buscarRemetente(from)
+        .filter(this::identidadeValida)
+        .filter(t -> Objects.equals(usuarioId, t.getUsuario().getId()))
+        .filter(t -> Objects.equals(empresaId, t.getEmpresa().getId()));
+  }
+
+  /** Sem telefone: rejeita calado. Telefone de outra identidade: avisa que não está autorizado. */
+  private WhatsappConfirmacaoResultado rejeicaoDeIdentidade(String from) {
+    return telefoneRepository.buscarRemetente(from).isEmpty()
+        ? WhatsappConfirmacaoResultado.semEnvio("REJEITADA")
+        : WhatsappConfirmacaoResultado.comEnvio(
+            "REJEITADA", "Este número não está autorizado para esta empresa/usuário.");
+  }
+
+  /**
+   * Pendências do "todos": só as do lote do último resumo (a mensagem mais recente que gerou
+   * pendências), nunca as de mensagens anteriores que o usuário não respondeu.
+   */
+  private List<WhatsappConfirmacaoPendente> pendentesDoUsuario(
+      Long telefoneId, Long empresaId, Long usuarioId) {
+    List<WhatsappConfirmacaoPendente> pendentes =
+        confirmacaoRepository
+            .findByUsuarioTelefoneIdAndStatusOrderByIdAsc(telefoneId, "PENDENTE")
+            .stream()
+            .filter(p -> pendenciaPertenceAoUsuario(p, telefoneId, empresaId, usuarioId))
+            .toList();
+    if (pendentes.isEmpty()) {
+      return pendentes;
+    }
+    Object ultimoLote = parseJson(pendentes.get(pendentes.size() - 1).getProposta()).get(LOTE);
+    if (ultimoLote == null) {
+      // Pendência sem lote (anterior a esta versão): sozinha, como no "sim" sem id.
+      return List.of(pendentes.get(pendentes.size() - 1));
+    }
+    return pendentes.stream()
+        .filter(p -> ultimoLote.equals(parseJson(p.getProposta()).get(LOTE)))
+        .toList();
   }
 
   private WhatsappConfirmacaoResultado resultadoBusca(
@@ -201,13 +352,17 @@ public class WhatsappConfirmacaoService {
     if (pendentes > 1) {
       return WhatsappConfirmacaoResultado.comEnvio(
           "REJEITADA",
-          "Existe mais de um lançamento pendente. Responda " + acao + " <id> para escolher.");
+          "Existe mais de um lançamento pendente. Responda "
+              + acao
+              + " <id> para escolher ou "
+              + acao
+              + " todos.");
     }
     return WhatsappConfirmacaoResultado.comEnvio("DUPLICADA", "Este lançamento já foi processado.");
   }
 
   private Optional<WhatsappConfirmacaoPendente> buscarPendencia(
-      Long telefoneId, Long confirmacaoId, String acao, Long empresaId, Long usuarioId) {
+      Long telefoneId, Long confirmacaoId, Long empresaId, Long usuarioId) {
     if (confirmacaoId != null) {
       Optional<WhatsappConfirmacaoPendente> pendencia =
           confirmacaoRepository.findById(confirmacaoId);
@@ -254,23 +409,20 @@ public class WhatsappConfirmacaoService {
             telefone.getUsuario().getEmpresa().getId(), telefone.getEmpresa().getId());
   }
 
-  private Long resolverCategoria(Long empresaId, String nome, String tipo) {
-    try {
-      java.util.List<com.controlefinanceiro.categoria.CategoriaResponse> categorias =
-          categoriaService.listar(empresaId);
-      if (categorias == null) return null;
-      for (com.controlefinanceiro.categoria.CategoriaResponse c : categorias) {
-        if (c.nome().equalsIgnoreCase(nome) && c.tipo().equalsIgnoreCase(tipo)) {
-          return c.id();
-        }
-      }
-      return null;
-    } catch (NaoAutorizadoException | AcessoNegadoException e) {
-      return null;
+  private static Long paraLong(Object valor) {
+    if (valor instanceof Number n) {
+      return n.longValue();
     }
+    if (valor instanceof String s && !s.isBlank()) {
+      try {
+        return Long.valueOf(s.trim());
+      } catch (NumberFormatException e) {
+        return null;
+      }
+    }
+    return null;
   }
 
-  @SuppressWarnings("unchecked")
   private Map<String, Object> parseJson(String json) {
     try {
       return new tools.jackson.databind.ObjectMapper()

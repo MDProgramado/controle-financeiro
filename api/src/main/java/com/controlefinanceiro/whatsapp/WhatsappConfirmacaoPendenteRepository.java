@@ -27,6 +27,10 @@ public interface WhatsappConfirmacaoPendenteRepository
 
   long countByUsuarioTelefoneIdAndStatus(Long usuarioTelefoneId, String status);
 
+  /** Pendências do telefone num status, na ordem em que foram propostas ("sim todos"). */
+  List<WhatsappConfirmacaoPendente> findByUsuarioTelefoneIdAndStatusOrderByIdAsc(
+      Long usuarioTelefoneId, String status);
+
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       "update WhatsappConfirmacaoPendente p set p.status = 'CONFIRMADA' "

@@ -99,17 +99,35 @@ public class WhatsappEnvioService {
       registrarSemConfiguracao(numeroE164, messageId);
       return;
     }
-    Map<String, Object> corpo =
-        Map.of(
-            "messaging_product", "whatsapp",
-            "recipient_type", "individual",
-            "to", digitos(numeroE164),
-            "type", "text",
-            "text", Map.of("body", texto == null ? "" : texto));
-    boolean ok = enviarPayload(numeroE164, corpo, "texto");
+    boolean ok = enviarEmPartes(numeroE164, texto, "texto");
     if (messageId != null) {
       registrarMensagemProcessada(messageId, ok ? "ENVIADO" : "FALHA_ENVIO");
     }
+  }
+
+  /**
+   * Texto longo vai em até 3 mensagens de no máximo 4000 caracteres ({@link DivisorMensagem}), em
+   * sequência e na ordem. Para no primeiro envio que falhar.
+   */
+  private boolean enviarEmPartes(String numeroE164, String texto, String tipo) {
+    if (texto == null || texto.isBlank()) {
+      // A Cloud API recusa corpo vazio: não há o que enviar.
+      LOG.warn("Envio de {} sem texto para número {}: ignorado", tipo, mascararNumero(numeroE164));
+      return false;
+    }
+    for (String parte : DivisorMensagem.dividir(texto)) {
+      Map<String, Object> corpo =
+          Map.of(
+              "messaging_product", "whatsapp",
+              "recipient_type", "individual",
+              "to", digitos(numeroE164),
+              "type", "text",
+              "text", Map.of("body", parte));
+      if (!enviarPayload(numeroE164, corpo, tipo)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -133,14 +151,7 @@ public class WhatsappEnvioService {
       registrarSemConfiguracao(numeroE164, messageId);
       return;
     }
-    Map<String, Object> corpo =
-        Map.of(
-            "messaging_product", "whatsapp",
-            "recipient_type", "individual",
-            "to", digitos(numeroE164),
-            "type", "text",
-            "text", Map.of("body", texto == null ? "" : texto));
-    boolean ok = enviarPayload(numeroE164, corpo, "confirmacao");
+    boolean ok = enviarEmPartes(numeroE164, texto, "confirmacao");
     if (messageId != null) {
       registrarMensagemProcessada(messageId, ok ? "CONFIRMACAO_PENDENTE" : "FALHA_ENVIO");
     }
@@ -251,21 +262,25 @@ public class WhatsappEnvioService {
     }
   }
 
-  /** Remove o '+' do E.164: a Cloud API espera só dígitos em "to". */
+  /**
+   * Só dígitos em "to", como a Cloud API espera: vale para o E.164 do cadastro ("+55...") e para o
+   * from da Meta (já só dígitos).
+   */
   String digitos(String numeroE164) {
-    return numeroE164 == null ? "" : numeroE164.replaceFirst("^\\+", "");
+    return numeroE164 == null ? "" : numeroE164.replaceAll("\\D", "");
   }
 
-  @Transactional
+  /**
+   * Falha de envio fica registrada sempre (sobrescreve o resultado do processamento, que não a
+   * apaga depois). Sucesso só cria a linha se o webhook ainda não registrou nada.
+   */
   void registrarMensagemProcessada(String messageId, String resultado) {
-    if (mensagemRepository.existsByMessageId(messageId)) {
-      return;
+    if (FALHA_ENVIO.equals(resultado) || !mensagemRepository.existsByMessageId(messageId)) {
+      mensagemRepository.registrarResultado(messageId, resultado);
     }
-    WhatsappMensagemProcessada m = new WhatsappMensagemProcessada();
-    m.setMessageId(messageId);
-    m.setResultado(resultado);
-    mensagemRepository.save(m);
   }
+
+  static final String FALHA_ENVIO = "FALHA_ENVIO";
 
   /** Máscara do número para logs: nunca exibe o número completo. */
   String mascararNumero(String numeroE164) {

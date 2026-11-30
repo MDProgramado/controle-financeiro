@@ -43,6 +43,16 @@ class WhatsappConfirmacaoIntegrationTest {
   private static final String NUMERO = "+5571999888777";
   private static final String OUTRO_NUMERO = "+5571888777666";
   private static final String NUMERO_NAO_VERIFICADO = "+5571777666555";
+
+  /** {@code from} no formato real da Meta: só dígitos, sem "+". */
+  private static final String FROM = "5571999888777";
+
+  private static final String FROM_OUTRO = "5571888777666";
+  private static final String FROM_NAO_VERIFICADO = "5571777666555";
+
+  /** O mesmo celular de {@link #NUMERO}, como a Meta manda para números antigos: sem o 9. */
+  private static final String FROM_SEM_NOVE = "557199888777";
+
   private static final String EMAIL = "whatsapp-fixture@controle.com";
   private static final String OUTRO_EMAIL = "whatsapp-outra-fixture@controle.com";
   private static final int ESPERA_ASSINCRONA_SEGUNDOS = 20;
@@ -160,7 +170,7 @@ class WhatsappConfirmacaoIntegrationTest {
         org.mockito.ArgumentCaptor.forClass(
             com.controlefinanceiro.lancamento.LancamentoRequest.class);
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-1", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-1", FROM, "sim");
 
     assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
     Integer lancamentos =
@@ -175,7 +185,7 @@ class WhatsappConfirmacaoIntegrationTest {
     verify(lancamentoService)
         .criarComCanal(
             eq(empresaId), eq(usuarioId), reqCaptor.capture(), eq("WHATSAPP"), eq("wamid-sim-1"));
-    verify(envioService).enviarTexto(eq(NUMERO), contains("gravado"), eq("wamid-sim-1"));
+    verify(envioService).enviarTexto(eq(FROM), contains("gravado"), eq("wamid-sim-1"));
     org.mockito.InOrder ordem = org.mockito.Mockito.inOrder(lancamentoService, envioService);
     ordem
         .verify(lancamentoService)
@@ -185,7 +195,7 @@ class WhatsappConfirmacaoIntegrationTest {
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any());
-    ordem.verify(envioService).enviarTexto(eq(NUMERO), contains("gravado"), eq("wamid-sim-1"));
+    ordem.verify(envioService).enviarTexto(eq(FROM), contains("gravado"), eq("wamid-sim-1"));
   }
 
   @Test
@@ -203,7 +213,7 @@ class WhatsappConfirmacaoIntegrationTest {
     org.assertj.core.api.Assertions.assertThatCode(
             () ->
                 webhookService.processarConfirmacaoTexto(
-                    "wamid-falha-1", NUMERO, "sim " + pendenciaId))
+                    "wamid-falha-1", FROM, "sim " + pendenciaId))
         .doesNotThrowAnyException();
 
     assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
@@ -211,9 +221,7 @@ class WhatsappConfirmacaoIntegrationTest {
     assertThat(resultadoMensagem("wamid-falha-1")).isEqualTo("ERRO_CONFIRMAR");
     verify(envioService)
         .enviarTexto(
-            eq(NUMERO),
-            contains("Não foi possível processar sua confirmação"),
-            eq("wamid-falha-1"));
+            eq(FROM), contains("Não foi possível processar sua confirmação"), eq("wamid-falha-1"));
     verify(envioService, org.mockito.Mockito.never())
         .enviarTexto(
             org.mockito.ArgumentMatchers.any(),
@@ -225,8 +233,8 @@ class WhatsappConfirmacaoIntegrationTest {
   void segundaConfirmacaoNaoGravaLancamentoDuplicado() {
     Long pendenciaId = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-2", NUMERO, "sim");
-    webhookService.processarConfirmacaoTexto("wamid-sim-3", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-2", FROM, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-3", FROM, "sim");
 
     assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
     Integer lancamentos =
@@ -243,7 +251,7 @@ class WhatsappConfirmacaoIntegrationTest {
         "UPDATE whatsapp_confirmacao_pendente SET expira_em = now() - interval '1 minute' WHERE id = ?",
         pendenciaId);
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-4", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-4", FROM, "sim");
 
     assertThat(status(pendenciaId)).isEqualTo("EXPIRADA");
     Integer lancamentos =
@@ -257,14 +265,14 @@ class WhatsappConfirmacaoIntegrationTest {
     criarPendencia();
     Long segunda = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-5", NUMERO, "sim");
+    webhookService.processarConfirmacaoTexto("wamid-sim-5", FROM, "sim");
 
     assertThat(status(segunda)).isEqualTo("PENDENTE");
     Integer lancamentos =
         jdbc.queryForObject(
             "SELECT count(*) FROM lancamento WHERE empresa_id = ?", Integer.class, empresaId);
     assertThat(lancamentos).isZero();
-    verify(envioService).enviarTexto(eq(NUMERO), contains("sim <id>"), eq("wamid-sim-5"));
+    verify(envioService).enviarTexto(eq(FROM), contains("sim <id>"), eq("wamid-sim-5"));
   }
 
   @Test
@@ -272,7 +280,7 @@ class WhatsappConfirmacaoIntegrationTest {
     criarPendencia();
     Long segunda = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-sim-6", NUMERO, "sim " + segunda);
+    webhookService.processarConfirmacaoTexto("wamid-sim-6", FROM, "sim " + segunda);
 
     assertThat(status(segunda)).isEqualTo("CONFIRMADA");
     Integer lancamentos =
@@ -288,14 +296,14 @@ class WhatsappConfirmacaoIntegrationTest {
   void cancelamentoPorTextoNaoGravaLancamento() {
     Long pendenciaId = criarPendencia();
 
-    webhookService.processarConfirmacaoTexto("wamid-nao-1", NUMERO, "nao " + pendenciaId);
+    webhookService.processarConfirmacaoTexto("wamid-nao-1", FROM, "nao " + pendenciaId);
 
     assertThat(status(pendenciaId)).isEqualTo("CANCELADA");
     Integer lancamentos =
         jdbc.queryForObject(
             "SELECT count(*) FROM lancamento WHERE empresa_id = ?", Integer.class, empresaId);
     assertThat(lancamentos).isZero();
-    verify(envioService).enviarTexto(eq(NUMERO), contains("cancelado"), eq("wamid-nao-1"));
+    verify(envioService).enviarTexto(eq(FROM), contains("cancelado"), eq("wamid-nao-1"));
   }
 
   @Test
@@ -303,13 +311,13 @@ class WhatsappConfirmacaoIntegrationTest {
     Long pendenciaId = criarPendencia(telefoneNaoVerificadoId);
     String messageId = "wamid-nao-verificado-1";
 
-    webhookService.processarWebhook(payloadTexto(messageId, NUMERO_NAO_VERIFICADO, "sim"), "sig");
+    webhookService.processarWebhook(payloadTexto(messageId, FROM_NAO_VERIFICADO, "sim"), "sig");
 
     aguardarResultado(messageId, "NAO_VERIFICADO");
     assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
     assertThat(contarLancamentos(empresaId)).isZero();
     verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
-        .enviarInstrucaoCadastro(eq(NUMERO_NAO_VERIFICADO), eq(messageId));
+        .enviarInstrucaoCadastro(eq(FROM_NAO_VERIFICADO), eq(messageId));
   }
 
   @Test
@@ -344,7 +352,7 @@ class WhatsappConfirmacaoIntegrationTest {
 
       ArgumentCaptor<String> textos = ArgumentCaptor.forClass(String.class);
       verify(envioService, timeout(ESPERA_ASSINCRONA_MS).times(2))
-          .enviarTexto(eq(NUMERO), textos.capture(), anyString());
+          .enviarTexto(eq(FROM), textos.capture(), anyString());
       assertThat(textos.getAllValues())
           .filteredOn(texto -> texto.contains("já foi processado"))
           .hasSize(1);
@@ -370,11 +378,11 @@ class WhatsappConfirmacaoIntegrationTest {
                 java.util.List.of()));
 
     String messageId = "wamid-texto-comum-1";
-    webhookService.processarWebhook(payloadTexto(messageId, NUMERO, "qual meu saldo?"), "sig");
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "qual meu saldo?"), "sig");
 
     aguardarResultado(messageId, "CONSULTA");
     verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
-        .enviarTexto(eq(NUMERO), contains("Saldo"), eq(messageId));
+        .enviarTexto(eq(FROM), contains("Saldo"), eq(messageId));
   }
 
   @Test
@@ -383,14 +391,330 @@ class WhatsappConfirmacaoIntegrationTest {
     Long pendenciaId = criarPendencia();
     String messageId = "wamid-cross-tenant-1";
 
-    webhookService.processarWebhook(payloadTexto(messageId, OUTRO_NUMERO, "sim"), "sig");
+    webhookService.processarWebhook(payloadTexto(messageId, FROM_OUTRO, "sim"), "sig");
 
     aguardarResultado(messageId, "DUPLICADA");
     assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
     assertThat(contarLancamentos(empresaId)).isZero();
     assertThat(contarLancamentos(empresaOutraId)).isZero();
     verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
-        .enviarTexto(eq(OUTRO_NUMERO), contains("já foi processado"), eq(messageId));
+        .enviarTexto(eq(FROM_OUTRO), contains("já foi processado"), eq(messageId));
+  }
+
+  private void iaPropoe(com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento... propostas) {
+    List<com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento> lista = List.of(propostas);
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(
+            com.controlefinanceiro.ai.RespostasIa.montarRespostaLancamento(new ArrayList<>(lista)));
+  }
+
+  private static com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento proposta(
+      String valor, String categoria, String descricao) {
+    return new com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento(
+        "SAIDA", new java.math.BigDecimal(valor), "2026-11-10", null, categoria, descricao);
+  }
+
+  private List<Long> pendencias() {
+    return jdbc.queryForList(
+        "SELECT id FROM whatsapp_confirmacao_pendente WHERE usuario_telefone_id = ? ORDER BY id",
+        Long.class,
+        telefoneId);
+  }
+
+  private String resumoEnviado(String messageId) {
+    ArgumentCaptor<String> texto = ArgumentCaptor.forClass(String.class);
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarConfirmacao(eq(FROM), texto.capture(), anyString(), anyString(), eq(messageId));
+    return texto.getValue();
+  }
+
+  @Test
+  void duasPropostasNumaMensagemCriamDuasPendenciasEUmResumoComCadaId() throws Exception {
+    iaPropoe(proposta("89.90", "Alimentacao", "Almoço"), proposta("34.90", "Alimentacao", "Café"));
+    String messageId = "wamid-duas-1";
+
+    webhookService.processarWebhook(
+        payloadTexto(messageId, FROM, "almoço 89,90 e café 34,90"), "sig");
+
+    aguardarResultado(messageId, "CONFIRMACAO_PENDENTE");
+    List<Long> ids = pendencias();
+    assertThat(ids).hasSize(2);
+    String resumo = resumoEnviado(messageId);
+    assertThat(resumo)
+        .contains("sim " + ids.get(0))
+        .contains("sim " + ids.get(1))
+        .contains("sim todos")
+        .contains("não todos")
+        .contains("R$ 89,90")
+        .contains("R$ 34,90")
+        .contains("Alimentacao");
+    // Categoria real já gravada na proposta da pendência.
+    assertThat(
+            jdbc.queryForList(
+                "SELECT (proposta->>'categoriaId')::bigint FROM whatsapp_confirmacao_pendente"
+                    + " WHERE usuario_telefone_id = ?",
+                Long.class,
+                telefoneId))
+        .containsOnly(categoriaId);
+  }
+
+  @Test
+  void simTodosGravaTodasAsPendencias() throws Exception {
+    iaPropoe(proposta("89.90", "Alimentacao", "Almoço"), proposta("34.90", "Alimentacao", "Café"));
+    webhookService.processarWebhook(payloadTexto("wamid-duas-2", FROM, "dois gastos"), "sig");
+    aguardarResultado("wamid-duas-2", "CONFIRMACAO_PENDENTE");
+
+    webhookService.processarWebhook(payloadTexto("wamid-sim-todos", FROM, "sim todos"), "sig");
+
+    aguardarResultado("wamid-sim-todos", "GRAVADA");
+    assertThat(pendencias()).allSatisfy(id -> assertThat(status(id)).isEqualTo("CONFIRMADA"));
+    assertThat(contarLancamentos(empresaId)).isEqualTo(2);
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("2 lançamentos gravados"), eq("wamid-sim-todos"));
+  }
+
+  @Test
+  void simTodosValeSoParaOUltimoResumoENaoParaPendenciasAntigas() throws Exception {
+    Long antiga = criarPendencia(); // de uma mensagem anterior, ainda sem resposta
+    iaPropoe(proposta("89.90", "Alimentacao", "Almoço"), proposta("34.90", "Alimentacao", "Café"));
+    webhookService.processarWebhook(payloadTexto("wamid-lote-1", FROM, "dois gastos"), "sig");
+    aguardarResultado("wamid-lote-1", "CONFIRMACAO_PENDENTE");
+
+    webhookService.processarWebhook(payloadTexto("wamid-lote-sim", FROM, "sim todos"), "sig");
+
+    aguardarResultado("wamid-lote-sim", "GRAVADA");
+    assertThat(contarLancamentos(empresaId)).isEqualTo(2);
+    assertThat(status(antiga)).isEqualTo("PENDENTE");
+  }
+
+  @Test
+  void dataInvalidaDaIaRejeitaSemCriarPendencia() throws Exception {
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(
+            com.controlefinanceiro.ai.RespostasIa.montarRespostaLancamento(
+                new ArrayList<>(
+                    List.of(
+                        proposta("10.00", "Alimentacao", "Ok"),
+                        new com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento(
+                            "SAIDA",
+                            new java.math.BigDecimal("50.00"),
+                            "2026-02-29", // 2026 não é bissexto
+                            null,
+                            "Alimentacao",
+                            "Mercado")))));
+    String messageId = "wamid-data-invalida";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "gastei 50 dia 29/02"), "sig");
+
+    aguardarResultado(messageId, "REJEITADA");
+    assertThat(pendencias()).isEmpty();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("data"), eq(messageId));
+  }
+
+  @Test
+  void maisDeDezLancamentosNumaMensagemSaoRecusados() throws Exception {
+    com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento[] onze =
+        new com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento[11];
+    for (int i = 0; i < onze.length; i++) {
+      onze[i] = proposta((10 + i) + ".00", "Alimentacao", "Item " + i);
+    }
+    iaPropoe(onze);
+    String messageId = "wamid-onze";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "lista grande"), "sig");
+
+    aguardarResultado(messageId, "REJEITADA");
+    assertThat(pendencias()).isEmpty();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("no máximo 10"), eq(messageId));
+  }
+
+  @Test
+  void naoTodosCancelaTodasAsPendencias() throws Exception {
+    iaPropoe(proposta("89.90", "Alimentacao", "Almoço"), proposta("34.90", "Alimentacao", "Café"));
+    webhookService.processarWebhook(payloadTexto("wamid-duas-3", FROM, "dois gastos"), "sig");
+    aguardarResultado("wamid-duas-3", "CONFIRMACAO_PENDENTE");
+
+    webhookService.processarWebhook(payloadTexto("wamid-nao-todos", FROM, "não todos"), "sig");
+
+    aguardarResultado("wamid-nao-todos", "CANCELADA");
+    assertThat(pendencias()).allSatisfy(id -> assertThat(status(id)).isEqualTo("CANCELADA"));
+    assertThat(contarLancamentos(empresaId)).isZero();
+  }
+
+  @Test
+  void categoriaSemCorrespondenciaUsaOutrosEAConfirmacaoGrava() throws Exception {
+    iaPropoe(proposta("120.00", "Pet shop", "Ração"));
+    String messageId = "wamid-sem-categoria-1";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "gastei 120 na ração"), "sig");
+
+    aguardarResultado(messageId, "CONFIRMACAO_PENDENTE");
+    Long outros =
+        jdbc.queryForObject(
+            "SELECT id FROM categoria WHERE empresa_id = ? AND nome = 'Outros' AND tipo = 'SAIDA'",
+            Long.class,
+            empresaId);
+    assertThat(resumoEnviado(messageId)).contains("Outros").contains("Pet shop");
+
+    webhookService.processarWebhook(payloadTexto("wamid-sim-outros", FROM, "sim"), "sig");
+
+    aguardarResultado("wamid-sim-outros", "GRAVADA");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT categoria_id FROM lancamento WHERE empresa_id = ?", Long.class, empresaId))
+        .isEqualTo(outros);
+  }
+
+  @Test
+  void mesmoMessageIdEmDuasEntregasConcorrentesChamaOMotorUmaVezSo() throws Exception {
+    // A Meta reentrega o webhook; duas entregas da mesma mensagem ao mesmo tempo. O motor demora
+    // (como a IA de verdade): sem reservar o message_id no início, as duas passavam.
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenAnswer(
+            inv -> {
+              Thread.sleep(500);
+              return new com.controlefinanceiro.ai.AiResponse(
+                  "esclarecimento",
+                  "Qual foi o valor?",
+                  java.util.List.of(),
+                  null,
+                  java.util.List.of(),
+                  java.util.List.of());
+            });
+    String messageId = "wamid-dup-concorrente-1";
+    CyclicBarrier barreira = new CyclicBarrier(2);
+    List<Throwable> erros = Collections.synchronizedList(new ArrayList<>());
+    Runnable entrega =
+        () -> {
+          try {
+            barreira.await();
+            webhookService.processarWebhook(payloadTexto(messageId, FROM, "gastei"), "sig");
+          } catch (Exception e) {
+            erros.add(e);
+          }
+        };
+    Thread a = new Thread(entrega);
+    Thread b = new Thread(entrega);
+    a.start();
+    b.start();
+    a.join();
+    b.join();
+
+    aguardarResultado(messageId, "ESCLARECIMENTO");
+    Thread.sleep(1500); // tempo para uma segunda execução, se houvesse
+    assertThat(erros).isEmpty();
+    verify(aiService, org.mockito.Mockito.times(1))
+        .processar(
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
+  void reservaOrfaEmProcessamentoHaMaisDeDezMinutosERetomada() throws Exception {
+    // O processo morreu no meio: a linha ficou EM_PROCESSAMENTO. A reentrega da Meta retoma.
+    jdbc.update(
+        "INSERT INTO whatsapp_mensagem_processada (message_id, resultado, processada_em)"
+            + " VALUES ('wamid-orfa', 'EM_PROCESSAMENTO', now() - interval '1 hour')");
+    Long pendenciaId = criarPendencia();
+
+    webhookService.processarWebhook(payloadTexto("wamid-orfa", FROM, "sim"), "sig");
+
+    aguardarResultado("wamid-orfa", "GRAVADA");
+    assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
+  }
+
+  @Test
+  void reservaRecenteEmProcessamentoNaoEProcessadaDeNovo() throws Exception {
+    jdbc.update(
+        "INSERT INTO whatsapp_mensagem_processada (message_id, resultado, processada_em)"
+            + " VALUES ('wamid-em-curso', 'EM_PROCESSAMENTO', now())");
+    Long pendenciaId = criarPendencia();
+
+    webhookService.processarWebhook(payloadTexto("wamid-em-curso", FROM, "sim"), "sig");
+
+    Thread.sleep(1500);
+    assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
+    assertThat(resultadoMensagem("wamid-em-curso")).isEqualTo("EM_PROCESSAMENTO");
+  }
+
+  @Test
+  void guardaOUserIdDoContatoDaMetaQuandoVemNoWebhook() throws Exception {
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(
+            new com.controlefinanceiro.ai.AiResponse(
+                "esclarecimento",
+                "Qual foi o valor?",
+                java.util.List.of(),
+                null,
+                java.util.List.of(),
+                java.util.List.of()));
+    String messageId = "wamid-user-id-1";
+    String payload =
+        ("{\"entry\":[{\"changes\":[{\"value\":{\"contacts\":[{\"profile\":{\"name\":\"Maria\"},"
+                + "\"wa_id\":\"%s\",\"user_id\":\"BR.1234567890\"}],"
+                + "\"messages\":[{\"id\":\"%s\",\"from\":\"%s\",\"type\":\"text\","
+                + "\"text\":{\"body\":\"gastei\"}}]}}]}]}")
+            .formatted(FROM, messageId, FROM);
+
+    webhookService.processarWebhook(payload, "sig");
+
+    aguardarResultado(messageId, "ESCLARECIMENTO");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT meta_user_id FROM usuario_telefone WHERE id = ?", String.class, telefoneId))
+        .isEqualTo("BR.1234567890");
+  }
+
+  @Test
+  void fromSemONoveReconheceTelefoneCadastradoComONove() throws Exception {
+    Long pendenciaId = criarPendencia();
+    String messageId = "wamid-sem-nove-1";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM_SEM_NOVE, "sim"), "sig");
+
+    aguardarResultado(messageId, "GRAVADA");
+    assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
+    assertThat(contarLancamentos(empresaId)).isEqualTo(1);
+    // A resposta vai para o número que a Meta conhece (o from), não para o cadastrado.
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM_SEM_NOVE), contains("gravado"), eq(messageId));
+  }
+
+  @Test
+  void fromComONoveReconheceTelefoneCadastradoSemONove() throws Exception {
+    jdbc.update(
+        "UPDATE usuario_telefone SET numero_e164 = ? WHERE id = ?", "+557199888777", telefoneId);
+    Long pendenciaId = criarPendencia();
+    String messageId = "wamid-com-nove-1";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "sim"), "sig");
+
+    aguardarResultado(messageId, "GRAVADA");
+    assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
   }
 
   private Thread threadWebhook(String messageId, CyclicBarrier barreira, List<Throwable> erros) {
@@ -398,7 +722,7 @@ class WhatsappConfirmacaoIntegrationTest {
         () -> {
           try {
             barreira.await();
-            webhookService.processarWebhook(payloadTexto(messageId, NUMERO, "sim"), "sig");
+            webhookService.processarWebhook(payloadTexto(messageId, FROM, "sim"), "sig");
           } catch (Exception e) {
             erros.add(e);
           }
@@ -440,7 +764,8 @@ class WhatsappConfirmacaoIntegrationTest {
     while (System.nanoTime() < limite) {
       Integer processadas =
           jdbc.queryForObject(
-              "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)",
+              "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)"
+                  + " AND resultado <> 'EM_PROCESSAMENTO'",
               Integer.class,
               primeiro,
               segundo);
@@ -451,7 +776,8 @@ class WhatsappConfirmacaoIntegrationTest {
     }
     Integer processadas =
         jdbc.queryForObject(
-            "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)",
+            "SELECT count(*) FROM whatsapp_mensagem_processada WHERE message_id IN (?, ?)"
+                + " AND resultado <> 'EM_PROCESSAMENTO'",
             Integer.class,
             primeiro,
             segundo);

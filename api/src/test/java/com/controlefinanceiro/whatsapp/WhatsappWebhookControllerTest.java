@@ -38,12 +38,75 @@ class WhatsAppWebhookControllerTest {
     return "sha256=" + sb.toString();
   }
 
+  private String calcularAssinatura(byte[] payload, String secret) throws Exception {
+    Mac mac = Mac.getInstance("HmacSHA256");
+    mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+    StringBuilder sb = new StringBuilder("sha256=");
+    for (byte b : mac.doFinal(payload)) {
+      sb.append(String.format("%02x", b));
+    }
+    return sb.toString();
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName(
+      "HMAC sobre os bytes ORIGINAIS: corpo que não é UTF-8 válido não invalida assinatura correta")
+  void assinaturaSobreOsBytesOriginais() throws Exception {
+    String segredo = "test-app-secret-1234567890123456";
+    controller.setAppSecret(segredo);
+    // "almoço" em ISO-8859-1: o byte 0xE7 não é UTF-8 válido. Decodificar e recodificar o corpo
+    // antes do HMAC troca o byte por U+FFFD e a assinatura legítima deixaria de bater.
+    byte[] corpo =
+        "{\"entry\":[],\"x\":\"almoço\"}".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+    org.springframework.test.web.servlet.MockMvc mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+            .build();
+
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                    "/webhooks/whatsapp")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .header("X-Hub-Signature-256", calcularAssinatura(corpo, segredo))
+                .content(corpo))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+
+    org.mockito.Mockito.verify(mockService)
+        .processarWebhook(
+            org.mockito.ArgumentMatchers.contains("\"entry\":[]"),
+            org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("um byte alterado no corpo invalida a assinatura (401)")
+  void umByteAlteradoInvalida() throws Exception {
+    String segredo = "test-app-secret-1234567890123456";
+    controller.setAppSecret(segredo);
+    byte[] corpo = "{\"entry\":[]}".getBytes(StandardCharsets.UTF_8);
+    String assinatura = calcularAssinatura(corpo, segredo);
+    byte[] adulterado = "{\"entry\":[1]}".getBytes(StandardCharsets.UTF_8);
+    org.springframework.test.web.servlet.MockMvc mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+            .build();
+
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                    "/webhooks/whatsapp")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .header("X-Hub-Signature-256", assinatura)
+                .content(adulterado))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.status()
+                .isUnauthorized());
+    verifyNoInteractions(mockService);
+  }
+
   @Test
   void webhookSemAssinaturaRetorna401() throws Exception {
     controller.setAppSecret("test-app-secret-1234567890123456");
 
     String payload = "{\"object\":\"whatsapp_business_account\",\"entry\":[]}";
-    ResponseEntity<?> resposta = controller.receber(null, payload);
+    ResponseEntity<?> resposta = controller.receber(null, payload.getBytes(StandardCharsets.UTF_8));
 
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
   }
@@ -53,7 +116,8 @@ class WhatsAppWebhookControllerTest {
     controller.setAppSecret("test-app-secret-1234567890123456");
 
     String payload = "{\"object\":\"whatsapp_business_account\",\"entry\":[]}";
-    ResponseEntity<?> resposta = controller.receber("sha256=assinaturainvalida", payload);
+    ResponseEntity<?> resposta =
+        controller.receber("sha256=assinaturainvalida", payload.getBytes(StandardCharsets.UTF_8));
 
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
   }
@@ -64,7 +128,8 @@ class WhatsAppWebhookControllerTest {
 
     String payload = "{\"object\":\"whatsapp_business_account\",\"entry\":[]}";
     String assinatura = calcularAssinatura(payload, "test-app-secret-1234567890123456");
-    ResponseEntity<?> resposta = controller.receber(assinatura, payload);
+    ResponseEntity<?> resposta =
+        controller.receber(assinatura, payload.getBytes(StandardCharsets.UTF_8));
 
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.OK);
   }
@@ -74,7 +139,8 @@ class WhatsAppWebhookControllerTest {
     controller.setAppSecret("");
 
     String payload = "{\"object\":\"whatsapp_business_account\",\"entry\":[]}";
-    ResponseEntity<?> resposta = controller.receber("sha256=qualquercoisa", payload);
+    ResponseEntity<?> resposta =
+        controller.receber("sha256=qualquercoisa", payload.getBytes(StandardCharsets.UTF_8));
 
     assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
     verifyNoInteractions(mockService);
