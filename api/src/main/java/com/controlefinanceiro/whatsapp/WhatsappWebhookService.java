@@ -186,12 +186,24 @@ public class WhatsappWebhookService {
           messageId,
           LogRedacao.mensagem(e));
       registrarMensagem(messageId, "ERRO");
+      if (message.get("from") instanceof String from && !from.isBlank()) {
+        envioService.enviarTexto(
+            from,
+            "Não consegui processar sua mensagem agora. Tente novamente em instantes.",
+            messageId);
+      }
     }
   }
 
   private void processarMensagemReservada(
       String messageId, Map<String, Object> message, Map<String, String> userIdPorWaId) {
-    String from = (String) message.get("from");
+    String from = message.get("from") instanceof String f ? f : null;
+    if (from == null || from.isBlank()) {
+      // Com username ativo a Meta pode mandar só o BSUID (from_user_id), sem o número. Ainda não
+      // há vínculo por BSUID: registra e não responde (não há para onde).
+      registrarMensagem(messageId, "SEM_REMETENTE");
+      return;
+    }
     Map<String, Object> text = asStringMap(message.get("text"));
     String corpo = text == null ? null : (String) text.get("body");
     Map<String, Object> button = asStringMap(message.get("button"));

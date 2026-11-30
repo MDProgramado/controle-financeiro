@@ -22,6 +22,9 @@ public final class DivisorMensagem {
   }
 
   static List<String> dividir(String texto, int maximo, int maximoPartes) {
+    if (maximo < 3 || maximoPartes < 1) {
+      throw new IllegalArgumentException("maximo >= 3 e maximoPartes >= 1");
+    }
     String restante = texto == null ? "" : texto.strip();
     if (restante.length() <= maximo) {
       return List.of(restante);
@@ -64,7 +67,12 @@ public final class DivisorMensagem {
     if (espaco >= minimo) {
       return espaco;
     }
-    return janela.length();
+    // Corte seco: recua 1 se cairia no meio de um par surrogate (emoji), que viraria JSON inválido.
+    int corte = janela.length();
+    if (corte > 1 && corte < texto.length() && Character.isHighSurrogate(texto.charAt(corte - 1))) {
+      corte--;
+    }
+    return corte;
   }
 
   /** Posição logo depois do último ". ", "! " ou "? " da janela (o ponto fica na parte). */

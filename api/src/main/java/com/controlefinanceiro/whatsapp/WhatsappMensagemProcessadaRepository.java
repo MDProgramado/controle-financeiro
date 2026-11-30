@@ -29,21 +29,30 @@ public interface WhatsappMensagemProcessadaRepository
   @Modifying
   @Query(
       value =
-          "INSERT INTO whatsapp_mensagem_processada (message_id, resultado, processada_em)"
+          "INSERT INTO whatsapp_mensagem_processada AS m (message_id, resultado, processada_em)"
               + " VALUES (:messageId, '"
               + EM_PROCESSAMENTO
-              + "', now()) ON CONFLICT (message_id) DO NOTHING",
+              + "', now()) ON CONFLICT (message_id) DO UPDATE SET processada_em = now()"
+              // Reserva órfã (o processo morreu no meio): retoma depois de 10 minutos.
+              + " WHERE m.resultado = '"
+              + EM_PROCESSAMENTO
+              + "' AND m.processada_em < now() - interval '10 minutes'",
       nativeQuery = true)
   int reservar(@Param("messageId") String messageId);
 
-  /** Grava (ou atualiza) o resultado final da mensagem. */
+  /**
+   * Grava (ou atualiza) o resultado final da mensagem. Não apaga um FALHA_ENVIO já registrado pelo
+   * envio (assíncrono), que pode terminar antes.
+   */
   @Transactional
   @Modifying
   @Query(
       value =
-          "INSERT INTO whatsapp_mensagem_processada (message_id, resultado, processada_em)"
+          "INSERT INTO whatsapp_mensagem_processada AS m (message_id, resultado, processada_em)"
               + " VALUES (:messageId, :resultado, now())"
-              + " ON CONFLICT (message_id) DO UPDATE SET resultado = EXCLUDED.resultado",
+              + " ON CONFLICT (message_id) DO UPDATE SET resultado = EXCLUDED.resultado"
+              + " WHERE m.resultado IS DISTINCT FROM 'FALHA_ENVIO'"
+              + " OR EXCLUDED.resultado = 'FALHA_ENVIO'",
       nativeQuery = true)
   int registrarResultado(
       @Param("messageId") String messageId, @Param("resultado") String resultado);

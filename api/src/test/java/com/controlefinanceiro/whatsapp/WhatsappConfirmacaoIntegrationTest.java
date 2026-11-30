@@ -629,6 +629,34 @@ class WhatsappConfirmacaoIntegrationTest {
   }
 
   @Test
+  void reservaOrfaEmProcessamentoHaMaisDeDezMinutosERetomada() throws Exception {
+    // O processo morreu no meio: a linha ficou EM_PROCESSAMENTO. A reentrega da Meta retoma.
+    jdbc.update(
+        "INSERT INTO whatsapp_mensagem_processada (message_id, resultado, processada_em)"
+            + " VALUES ('wamid-orfa', 'EM_PROCESSAMENTO', now() - interval '1 hour')");
+    Long pendenciaId = criarPendencia();
+
+    webhookService.processarWebhook(payloadTexto("wamid-orfa", FROM, "sim"), "sig");
+
+    aguardarResultado("wamid-orfa", "GRAVADA");
+    assertThat(status(pendenciaId)).isEqualTo("CONFIRMADA");
+  }
+
+  @Test
+  void reservaRecenteEmProcessamentoNaoEProcessadaDeNovo() throws Exception {
+    jdbc.update(
+        "INSERT INTO whatsapp_mensagem_processada (message_id, resultado, processada_em)"
+            + " VALUES ('wamid-em-curso', 'EM_PROCESSAMENTO', now())");
+    Long pendenciaId = criarPendencia();
+
+    webhookService.processarWebhook(payloadTexto("wamid-em-curso", FROM, "sim"), "sig");
+
+    Thread.sleep(1500);
+    assertThat(status(pendenciaId)).isEqualTo("PENDENTE");
+    assertThat(resultadoMensagem("wamid-em-curso")).isEqualTo("EM_PROCESSAMENTO");
+  }
+
+  @Test
   void guardaOUserIdDoContatoDaMetaQuandoVemNoWebhook() throws Exception {
     org.mockito.Mockito.when(
             aiService.processar(

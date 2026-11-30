@@ -45,6 +45,25 @@ class DivisorMensagemTest {
   }
 
   @Test
+  @DisplayName("corte seco nunca parte um emoji (par surrogate) ao meio")
+  void naoPartEmoji() {
+    String texto = "x".repeat(9) + "😀" + "y".repeat(5); // 9 + emoji (2 chars) + 5
+
+    List<String> partes = DivisorMensagem.dividir(texto, 10, 3);
+
+    assertThat(partes).containsExactly("x".repeat(9), "😀" + "y".repeat(5));
+    assertThat(partes)
+        .noneMatch(p -> !p.isEmpty() && Character.isHighSurrogate(p.charAt(p.length() - 1)));
+  }
+
+  @Test
+  @DisplayName("limite menor que 3 não faz sentido (laço infinito): recusa")
+  void limiteMinimo() {
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> DivisorMensagem.dividir("abc", 2, 3))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   @DisplayName("palavra sem espaço maior que o limite: corte seco, sem laço infinito")
   void semPontoDeQuebra() {
     // 35 caracteres sem espaço, limite 10: 10 + 10 e a terceira cortada com "…".

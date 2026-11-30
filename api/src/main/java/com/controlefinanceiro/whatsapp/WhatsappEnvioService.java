@@ -110,6 +110,11 @@ public class WhatsappEnvioService {
    * sequência e na ordem. Para no primeiro envio que falhar.
    */
   private boolean enviarEmPartes(String numeroE164, String texto, String tipo) {
+    if (texto == null || texto.isBlank()) {
+      // A Cloud API recusa corpo vazio: não há o que enviar.
+      LOG.warn("Envio de {} sem texto para número {}: ignorado", tipo, mascararNumero(numeroE164));
+      return false;
+    }
     for (String parte : DivisorMensagem.dividir(texto)) {
       Map<String, Object> corpo =
           Map.of(
@@ -265,16 +270,17 @@ public class WhatsappEnvioService {
     return numeroE164 == null ? "" : numeroE164.replaceAll("\\D", "");
   }
 
-  @Transactional
+  /**
+   * Falha de envio fica registrada sempre (sobrescreve o resultado do processamento, que não a
+   * apaga depois). Sucesso só cria a linha se o webhook ainda não registrou nada.
+   */
   void registrarMensagemProcessada(String messageId, String resultado) {
-    if (mensagemRepository.existsByMessageId(messageId)) {
-      return;
+    if (FALHA_ENVIO.equals(resultado) || !mensagemRepository.existsByMessageId(messageId)) {
+      mensagemRepository.registrarResultado(messageId, resultado);
     }
-    WhatsappMensagemProcessada m = new WhatsappMensagemProcessada();
-    m.setMessageId(messageId);
-    m.setResultado(resultado);
-    mensagemRepository.save(m);
   }
+
+  static final String FALHA_ENVIO = "FALHA_ENVIO";
 
   /** Máscara do número para logs: nunca exibe o número completo. */
   String mascararNumero(String numeroE164) {

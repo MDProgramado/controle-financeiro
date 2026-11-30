@@ -25,6 +25,8 @@ class WhatsappEnvioServiceTest {
   private final List<JsonNode> enviados = new ArrayList<>();
   private HttpServer servidor;
   private WhatsappEnvioService envio;
+  private WhatsappMensagemProcessadaRepository mensagens;
+  private volatile int statusDaMeta = 200;
 
   @BeforeEach
   void subir() throws IOException {
@@ -39,14 +41,15 @@ class WhatsappEnvioServiceTest {
           byte[] resposta =
               "{\"messages\":[{\"id\":\"wamid.x\"}]}".getBytes(StandardCharsets.UTF_8);
           troca.getResponseHeaders().add("Content-Type", "application/json");
-          troca.sendResponseHeaders(200, resposta.length);
+          troca.sendResponseHeaders(statusDaMeta, resposta.length);
           troca.getResponseBody().write(resposta);
           troca.close();
         });
     servidor.start();
+    mensagens = mock(WhatsappMensagemProcessadaRepository.class);
     envio =
         new WhatsappEnvioService(
-            mock(WhatsappMensagemProcessadaRepository.class),
+            mensagens,
             RestClient.builder(),
             "http://127.0.0.1:" + servidor.getAddress().getPort(),
             "123456",
@@ -80,5 +83,24 @@ class WhatsappEnvioServiceTest {
     assertThat(partes).hasSize(2);
     assertThat(partes).allSatisfy(p -> assertThat(p.length()).isLessThanOrEqualTo(4000));
     assertThat(String.join("\n\n", partes)).isEqualTo(texto);
+  }
+
+  @Test
+  @DisplayName("Meta recusa o envio: FALHA_ENVIO fica registrado mesmo com a mensagem já reservada")
+  void falhaDeEnvioRegistrada() {
+    statusDaMeta = 500;
+    org.mockito.Mockito.when(mensagens.existsByMessageId("wamid-falha")).thenReturn(true);
+
+    envio.enviarTexto("5571999888777", "oi", "wamid-falha");
+
+    org.mockito.Mockito.verify(mensagens).registrarResultado("wamid-falha", "FALHA_ENVIO");
+  }
+
+  @Test
+  @DisplayName("texto vazio não é enviado (a Meta recusa corpo vazio)")
+  void textoVazioNaoEnvia() {
+    envio.enviarTexto("5571999888777", "   ", null);
+
+    assertThat(enviados).isEmpty();
   }
 }

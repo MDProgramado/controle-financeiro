@@ -97,6 +97,31 @@ class WhatsappWebhookServiceTest {
   }
 
   @Test
+  @DisplayName("mensagem sem from (só BSUID): registra SEM_REMETENTE e não envia nada")
+  void semFrom() {
+    String payload =
+        "{\"entry\":[{\"changes\":[{\"value\":{\"messages\":[{\"id\":\"wamid-bsuid\","
+            + "\"from_user_id\":\"BR.123\",\"type\":\"text\",\"text\":{\"body\":\"oi\"}}]}}]}]}";
+
+    service.processarWebhook(payload, "sig");
+
+    verify(mensagemRepository).registrarResultado("wamid-bsuid", "SEM_REMETENTE");
+    org.mockito.Mockito.verifyNoInteractions(envioService);
+  }
+
+  @Test
+  @DisplayName("erro inesperado no processamento: registra ERRO e avisa o usuário")
+  void erroInesperadoAvisaOUsuario() {
+    when(telefoneRepository.buscarRemetente(FROM)).thenThrow(new IllegalStateException("banco"));
+
+    service.processarWebhook(payloadTexto("wamid-erro", "gastei 50"), "sig");
+
+    verify(mensagemRepository).registrarResultado("wamid-erro", "ERRO");
+    verify(envioService)
+        .enviarTexto(eq(FROM), contains("Não consegui processar"), eq("wamid-erro"));
+  }
+
+  @Test
   @DisplayName("confirmação (sim/não) não consome o limite de IA")
   void confirmacaoNaoConsomeLimite() {
     service.processarWebhook(payloadTexto("wamid-sim", "sim"), "sig");
