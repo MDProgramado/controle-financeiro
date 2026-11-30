@@ -59,25 +59,23 @@ public class GuardrailSaida {
   }
 
   /**
-   * Mantém as propostas, mas adiciona aviso quando algum valor passa de R$ 1.000.000,00 ou a data
-   * está a mais de 1 ano no passado/futuro.
+   * Mantém as propostas (lançamentos e contas a pagar), mas adiciona aviso quando algum valor passa
+   * de R$ 1.000.000,00 ou a data (do lançamento ou o vencimento) está a mais de 1 ano no
+   * passado/futuro.
    */
   public AiResponse revisarPropostas(AiResponse resposta) {
-    if (resposta == null || resposta.propostas() == null || resposta.propostas().isEmpty()) {
+    if (resposta == null) {
       return resposta;
     }
-    boolean suspeita = resposta.propostas().stream().anyMatch(this::suspeita);
+    boolean suspeita =
+        (resposta.propostas() != null
+                && resposta.propostas().stream().anyMatch(p -> suspeita(p.valor(), p.data())))
+            || resposta.contasPropostas().stream()
+                .anyMatch(c -> suspeita(c.valor(), c.vencimento()));
     if (!suspeita || resposta.resposta().contains(AVISO_CONFERIR)) {
       return resposta;
     }
-    return new AiResponse(
-        resposta.intent(),
-        resposta.resposta().stripTrailing() + " " + AVISO_CONFERIR,
-        resposta.dados(),
-        resposta.proposta(),
-        resposta.propostas(),
-        resposta.opcoes(),
-        resposta.citacoes());
+    return resposta.comResposta(resposta.resposta().stripTrailing() + " " + AVISO_CONFERIR);
   }
 
   /** Sem fonte recuperada pelo RAG, remove citações no formato da base (seriam inventadas). */
@@ -88,12 +86,12 @@ public class GuardrailSaida {
     return CITACAO.matcher(texto).replaceAll("");
   }
 
-  private boolean suspeita(AiResponse.AiPropostaLancamento p) {
-    if (p.valor() != null && p.valor().compareTo(VALOR_MAXIMO) > 0) {
+  private boolean suspeita(BigDecimal valor, String dataIso) {
+    if (valor != null && valor.compareTo(VALOR_MAXIMO) > 0) {
       return true;
     }
     try {
-      LocalDate data = LocalDate.parse(p.data());
+      LocalDate data = LocalDate.parse(dataIso);
       LocalDate hoje = LocalDate.now(FUSO);
       return data.isBefore(hoje.minusYears(1)) || data.isAfter(hoje.plusYears(1));
     } catch (DateTimeParseException | NullPointerException e) {

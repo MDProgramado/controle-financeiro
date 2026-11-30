@@ -474,6 +474,10 @@ public class MotorSpringAi implements MotorIa {
           curtas.
         - CONSULTA: texto objetivo, com valores no formato R$ 1.234,56.
         - ESCLARECIMENTO: texto com no máximo 2 frases, com uma pergunta curta; até 3 opcoes.
+        - CONTA_A_PAGAR: quando o usuário quer REGISTRAR uma conta que ainda vai pagar (boleto,
+          aluguel, fatura a vencer). Texto com no máximo 2 frases; uma conta por item, com
+          descricao, valor positivo, vencimento YYYY-MM-DD e categoriaSugerida. Gasto já pago é
+          LANCAMENTO, não CONTA_A_PAGAR.
 
         Regras:
         - Nunca invente valores. Para consultas, use EXATAMENTE os dados de <dados_financeiros>
@@ -484,6 +488,8 @@ public class MotorSpringAi implements MotorIa {
         - Nunca confirme nem grave lançamentos; apenas proponha.
         - Não repita o mesmo lançamento.
         - Use as ferramentas quando precisar de cálculo exato ou de meses fora dos dados.
+        - Para perguntas sobre contas a pagar (o que vence, quanto está vencido, próximas
+          contas), use a ferramenta listar_contas_a_pagar.
         - Para regras, direitos e conceitos financeiros, consulte a base de conhecimento e cite a
           fonte no texto como [título — órgão, vigência, dispositivo (source_id)]. Se a base não
           trouxer fonte relevante, diga que não encontrou e responda só com conhecimento geral,
@@ -536,7 +542,68 @@ public class MotorSpringAi implements MotorIa {
         yield new AiResponse(
             "esclarecimento", r.texto().trim(), List.of(), null, List.of(), opcoes);
       }
+      case CONTA_A_PAGAR -> mapearContas(r);
     };
+  }
+
+  /**
+   * CONTA_A_PAGAR → AiResponse "conta_a_pagar". Conta com valor não positivo ou data que não existe
+   * no calendário é descartada; sem nenhuma válida, pede para repetir.
+   */
+  private static AiResponse mapearContas(RespostaAssistente r) {
+    List<AiResponse.AiPropostaConta> contas = new ArrayList<>();
+    for (RespostaAssistente.PropostaContaIa c :
+        r.contas() == null ? List.<RespostaAssistente.PropostaContaIa>of() : r.contas()) {
+      BigDecimal valor = RespostasIa.parseValor(c.valor());
+      if (valor == null || valor.signum() <= 0 || !dataValida(c.vencimento())) {
+        continue;
+      }
+      contas.add(
+          new AiResponse.AiPropostaConta(
+              c.descricao().trim(), valor, c.vencimento(), vazioNulo(c.categoriaSugerida())));
+    }
+    if (contas.isEmpty()) {
+      return new AiResponse(
+          "esclarecimento",
+          "Não entendi o valor ou o vencimento da conta. Pode repetir? Ex.: aluguel de 1.500 vence"
+              + " dia 10.",
+          List.of(),
+          null,
+          List.of(),
+          List.of("Tentar novamente"));
+    }
+    StringBuilder resumo = new StringBuilder();
+    resumo.append(
+        contas.size() == 1
+            ? "Entendi esta conta a pagar:"
+            : "Entendi " + contas.size() + " contas a pagar:");
+    for (AiResponse.AiPropostaConta c : contas) {
+      String[] data = c.vencimento().split("-");
+      resumo
+          .append(" ")
+          .append(c.descricao())
+          .append(" de ")
+          .append(RespostasIa.formatarMoeda(c.valor()))
+          .append(", vence em ")
+          .append(data[2])
+          .append('/')
+          .append(data[1])
+          .append('/')
+          .append(data[0])
+          .append(';');
+    }
+    resumo.setLength(resumo.length() - 1);
+    resumo.append(". Confirme para criar.");
+    return AiResponse.contasAPagar(resumo.toString(), contas);
+  }
+
+  private static boolean dataValida(String data) {
+    try {
+      LocalDate.parse(data);
+      return true;
+    } catch (RuntimeException e) {
+      return false;
+    }
   }
 
   private static AiResponse semFormato() {
