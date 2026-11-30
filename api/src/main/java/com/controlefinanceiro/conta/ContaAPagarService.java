@@ -91,6 +91,11 @@ public class ContaAPagarService {
       throw new OperacaoConflitanteException("Esta conta não está paga: não há baixa a desfazer.");
     }
     Long lancamentoId = conta.getLancamentoId();
+    if (lancamentoId != null && repository.contarPorLancamento(lancamentoId) > 1) {
+      // Paga junto com a fatura: o lançamento soma várias contas da categoria.
+      throw new OperacaoConflitanteException(
+          "Esta conta foi paga junto com a fatura. Use 'desfazer' na fatura.");
+    }
     conta.setPago(false);
     conta.setPagoEm(null);
     conta.setLancamentoId(null);

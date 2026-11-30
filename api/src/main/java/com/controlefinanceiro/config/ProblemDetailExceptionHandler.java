@@ -107,6 +107,12 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
   }
 
+  @ExceptionHandler(com.controlefinanceiro.conta.FaturaCartaoNaoEncontradaException.class)
+  public ProblemDetail faturaNaoEncontrada(
+      com.controlefinanceiro.conta.FaturaCartaoNaoEncontradaException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+  }
+
   /** Operação que não cabe no estado atual (ex.: excluir o lançamento que paga uma conta) → 409. */
   @ExceptionHandler(com.controlefinanceiro.common.OperacaoConflitanteException.class)
   public ProblemDetail operacaoConflitante(

@@ -1,8 +1,10 @@
 package com.controlefinanceiro.conta;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -36,4 +38,30 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
       @Param("pago") Boolean pago,
       @Param("vencimentoDe") LocalDate vencimentoDe,
       @Param("vencimentoAte") LocalDate vencimentoAte);
+
+  /**
+   * Contas da fatura num estado (pagas ou não), travadas para escrita na ordem do id: pagar ou
+   * desfazer a fatura em duas abas ao mesmo tempo não grava em dobro nem entra em deadlock.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select c from ContaAPagar c where c.faturaId = :faturaId and c.empresa.id = :empresaId"
+          + " and c.usuario.id = :usuarioId and c.pago = :pago order by c.id")
+  List<ContaAPagar> travarDaFatura(
+      @Param("faturaId") Long faturaId,
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("pago") boolean pago);
+
+  /** Quantas contas apontam para o lançamento (mais de uma = pago junto com a fatura). */
+  @Query("select count(c) from ContaAPagar c where c.lancamentoId = :lancamentoId")
+  long contarPorLancamento(@Param("lancamentoId") Long lancamentoId);
+
+  /** Resumo das contas de cada fatura do usuário: [faturaId, itens, pagos, soma dos valores]. */
+  @Query(
+      "select c.faturaId, count(c), sum(case when c.pago = true then 1 else 0 end), sum(c.valor)"
+          + " from ContaAPagar c where c.faturaId is not null and c.empresa.id = :empresaId"
+          + " and c.usuario.id = :usuarioId group by c.faturaId")
+  List<Object[]> resumoPorFatura(
+      @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
 }
