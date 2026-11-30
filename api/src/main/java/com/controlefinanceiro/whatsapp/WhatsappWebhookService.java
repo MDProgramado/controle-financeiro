@@ -37,7 +37,6 @@ public class WhatsappWebhookService {
 
   private final UsuarioTelefoneRepository telefoneRepository;
   private final WhatsappMensagemProcessadaRepository mensagemRepository;
-  private final WhatsappConfirmacaoPendenteRepository confirmacaoRepository;
   private final WhatsappEnvioService envioService;
 
   /** Motor de IA ativo (ai.motor): legado ou spring-ai, mesmo contrato AiResponse. */
@@ -67,7 +66,6 @@ public class WhatsappWebhookService {
   public WhatsappWebhookService(
       UsuarioTelefoneRepository telefoneRepository,
       WhatsappMensagemProcessadaRepository mensagemRepository,
-      WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
       WhatsappEnvioService envioService,
       MotorIa motor,
       CategoriaDaProposta categoriaDaProposta,
@@ -79,7 +77,6 @@ public class WhatsappWebhookService {
     this.rateLimiter = rateLimiter;
     this.telefoneRepository = telefoneRepository;
     this.mensagemRepository = mensagemRepository;
-    this.confirmacaoRepository = confirmacaoRepository;
     this.envioService = envioService;
     this.motor = motor;
     this.categoriaDaProposta = categoriaDaProposta;
@@ -296,45 +293,65 @@ public class WhatsappWebhookService {
         resposta.propostas() != null && !resposta.propostas().isEmpty()
             ? resposta.propostas()
             : (resposta.proposta() == null ? List.of() : List.of(resposta.proposta()));
-    // Valida TODAS antes de criar qualquer pendência (mesma regra do LancamentoService).
-    for (AiResponse.AiPropostaLancamento p : propostas) {
-      String erro = erroDeValor(p);
-      if (erro != null) {
-        envioService.enviarTexto(from, erro, messageId);
-        registrarMensagem(messageId, "REJEITADA");
-        return;
-      }
+    if (propostas.size() > MAXIMO_PROPOSTAS) {
+      envioService.enviarTexto(
+          from, "Mande no máximo " + MAXIMO_PROPOSTAS + " lançamentos por mensagem.", messageId);
+      registrarMensagem(messageId, "REJEITADA");
+      return;
     }
     if (propostas.isEmpty()) {
       envioService.enviarTexto(from, erroDeValor(null), messageId);
       registrarMensagem(messageId, "REJEITADA");
       return;
     }
+    // Valida TODAS antes de gravar qualquer coisa (mesma regra do LancamentoService + data real).
+    List<String> datas = new java.util.ArrayList<>();
+    for (AiResponse.AiPropostaLancamento p : propostas) {
+      String erro = erroDeValor(p);
+      String data = erro == null ? dataDaProposta(p.data()) : null;
+      if (erro == null && data == null) {
+        erro =
+            "Não entendi a data \""
+                + p.data()
+                + "\". Envie de novo com a data no formato dd/mm/aaaa.";
+      }
+      if (erro != null) {
+        envioService.enviarTexto(from, erro, messageId);
+        registrarMensagem(messageId, "REJEITADA");
+        return;
+      }
+      datas.add(data);
+    }
 
     // Uma pendência POR proposta, com a categoria real já resolvida (NÃO grava lançamento ainda).
-    List<ItemResumo> itens = new java.util.ArrayList<>();
-    for (AiResponse.AiPropostaLancamento p : propostas) {
+    // Todas numa transação: falha numa não deixa as outras órfãs. O lote (messageId) restringe o
+    // "sim todos" a ESTE resumo.
+    List<Map<String, Object>> dadosDasPendencias = new java.util.ArrayList<>();
+    List<CategoriaDaProposta.Resolvida> categorias = new java.util.ArrayList<>();
+    for (int i = 0; i < propostas.size(); i++) {
+      AiResponse.AiPropostaLancamento p = propostas.get(i);
       CategoriaDaProposta.Resolvida categoria =
           categoriaDaProposta.resolver(empresaId, p.categoriaSugerida(), p.tipo());
-      String data =
-          p.data() != null && p.data().matches("\\d{4}-\\d{2}-\\d{2}")
-              ? p.data()
-              : relogio.hoje().toString();
+      categorias.add(categoria);
       Map<String, Object> dados = new java.util.LinkedHashMap<>();
       dados.put("tipo", p.tipo());
       dados.put("valor", p.valor().toPlainString());
-      dados.put("data", data);
+      dados.put("data", datas.get(i));
       dados.put("categoriaId", categoria.id());
       dados.put("categoriaNome", categoria.nome());
       dados.put("categoriaSugerida", p.categoriaSugerida());
       dados.put("descricao", p.descricao());
-      WhatsappConfirmacaoPendente pendencia = new WhatsappConfirmacaoPendente();
-      pendencia.setUsuarioTelefone(telefone);
-      pendencia.setProposta(toJson(dados));
-      pendencia.setExpiraEm(relogio.agora().plus(CONFIRMACAO_VALIDADE_HORAS, ChronoUnit.HOURS));
-      pendencia.setStatus("PENDENTE");
-      pendencia = confirmacaoRepository.saveAndFlush(pendencia);
-      itens.add(new ItemResumo(pendencia.getId(), p, data, categoria));
+      dados.put(WhatsappConfirmacaoService.LOTE, messageId);
+      dadosDasPendencias.add(dados);
+    }
+    List<Long> ids =
+        confirmacaoService.criarPendencias(
+            telefone,
+            dadosDasPendencias.stream().map(this::toJson).toList(),
+            relogio.agora().plus(CONFIRMACAO_VALIDADE_HORAS, ChronoUnit.HOURS));
+    List<ItemResumo> itens = new java.util.ArrayList<>();
+    for (int i = 0; i < propostas.size(); i++) {
+      itens.add(new ItemResumo(ids.get(i), propostas.get(i), datas.get(i), categorias.get(i)));
     }
 
     Long primeira = itens.get(0).pendenciaId();
@@ -354,9 +371,29 @@ public class WhatsappWebhookService {
       String data,
       CategoriaDaProposta.Resolvida categoria) {}
 
+  /** Lançamentos por mensagem: o resumo precisa caber na tela e no "sim todos". */
+  static final int MAXIMO_PROPOSTAS = 10;
+
+  /**
+   * Data da proposta: sem data, hoje em São Paulo; com data, só se for uma data de calendário real
+   * (a IA pode devolver "2026-02-29"). Inválida → null.
+   */
+  private String dataDaProposta(String data) {
+    if (data == null || data.isBlank()) {
+      return relogio.hoje().toString();
+    }
+    try {
+      return LocalDate.parse(data.trim()).toString();
+    } catch (java.time.format.DateTimeParseException e) {
+      return null;
+    }
+  }
+
   /** Mesma regra de valor do LancamentoService: presente, positivo e no máximo 2 casas. */
   private static String erroDeValor(AiResponse.AiPropostaLancamento p) {
-    if (p == null || p.valor() == null || p.tipo() == null) {
+    if (p == null
+        || p.valor() == null
+        || !("ENTRADA".equals(p.tipo()) || "SAIDA".equals(p.tipo()))) {
       return "Valor inválido ou zero. Envie novamente com um valor válido.";
     }
     if (p.valor().signum() <= 0) {

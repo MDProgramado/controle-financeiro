@@ -76,7 +76,6 @@ class WhatsappProprioUsuarioTest {
         new WhatsappWebhookService(
             telefoneRepository,
             mensagemRepository,
-            confirmacaoRepository,
             envioService,
             new com.controlefinanceiro.ai.motor.MotorLegado(aiService, null),
             categoriaDaProposta,

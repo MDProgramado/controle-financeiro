@@ -27,6 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class WhatsappConfirmacaoService {
 
   static final String TODOS = "todos";
+
+  /** Chave, na proposta, da mensagem de origem: o "todos" vale só para o lote do último resumo. */
+  static final String LOTE = "lote";
+
   private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   private final WhatsappConfirmacaoPendenteRepository confirmacaoRepository;
@@ -46,6 +50,25 @@ public class WhatsappConfirmacaoService {
     this.lancamentoService = lancamentoService;
     this.categoriaDaProposta = categoriaDaProposta;
     this.relogio = relogio;
+  }
+
+  /**
+   * Cria as pendências de UMA mensagem numa transação só: ou todas, ou nenhuma (sem pendência órfã
+   * se a segunda falhar). Devolve os ids na ordem das propostas.
+   */
+  @Transactional
+  public List<Long> criarPendencias(
+      UsuarioTelefone telefone, List<String> propostasJson, OffsetDateTime expiraEm) {
+    List<Long> ids = new ArrayList<>();
+    for (String proposta : propostasJson) {
+      WhatsappConfirmacaoPendente pendencia = new WhatsappConfirmacaoPendente();
+      pendencia.setUsuarioTelefone(telefone);
+      pendencia.setProposta(proposta);
+      pendencia.setExpiraEm(expiraEm);
+      pendencia.setStatus("PENDENTE");
+      ids.add(confirmacaoRepository.saveAndFlush(pendencia).getId());
+    }
+    return ids;
   }
 
   @Transactional
@@ -251,7 +274,8 @@ public class WhatsappConfirmacaoService {
     String descricao = (String) proposta.getOrDefault("descricao", "");
     Long categoriaId = paraLong(proposta.get("categoriaId"));
     String categoriaNome = (String) proposta.get("categoriaNome");
-    if (categoriaId == null) {
+    // A categoria pode ter sido excluída ou mudado de tipo nas 24h da pendência: resolve de novo.
+    if (categoriaId == null || !categoriaDaProposta.valida(empresaId, categoriaId, tipo)) {
       CategoriaDaProposta.Resolvida resolvida =
           categoriaDaProposta.resolver(empresaId, (String) proposta.get("categoriaSugerida"), tipo);
       categoriaId = resolvida.id();
@@ -292,12 +316,28 @@ public class WhatsappConfirmacaoService {
             "REJEITADA", "Este número não está autorizado para esta empresa/usuário.");
   }
 
+  /**
+   * Pendências do "todos": só as do lote do último resumo (a mensagem mais recente que gerou
+   * pendências), nunca as de mensagens anteriores que o usuário não respondeu.
+   */
   private List<WhatsappConfirmacaoPendente> pendentesDoUsuario(
       Long telefoneId, Long empresaId, Long usuarioId) {
-    return confirmacaoRepository
-        .findByUsuarioTelefoneIdAndStatusOrderByIdAsc(telefoneId, "PENDENTE")
-        .stream()
-        .filter(p -> pendenciaPertenceAoUsuario(p, telefoneId, empresaId, usuarioId))
+    List<WhatsappConfirmacaoPendente> pendentes =
+        confirmacaoRepository
+            .findByUsuarioTelefoneIdAndStatusOrderByIdAsc(telefoneId, "PENDENTE")
+            .stream()
+            .filter(p -> pendenciaPertenceAoUsuario(p, telefoneId, empresaId, usuarioId))
+            .toList();
+    if (pendentes.isEmpty()) {
+      return pendentes;
+    }
+    Object ultimoLote = parseJson(pendentes.get(pendentes.size() - 1).getProposta()).get(LOTE);
+    if (ultimoLote == null) {
+      // Pendência sem lote (anterior a esta versão): sozinha, como no "sim" sem id.
+      return List.of(pendentes.get(pendentes.size() - 1));
+    }
+    return pendentes.stream()
+        .filter(p -> ultimoLote.equals(parseJson(p.getProposta()).get(LOTE)))
         .toList();
   }
 

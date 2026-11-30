@@ -479,6 +479,68 @@ class WhatsappConfirmacaoIntegrationTest {
   }
 
   @Test
+  void simTodosValeSoParaOUltimoResumoENaoParaPendenciasAntigas() throws Exception {
+    Long antiga = criarPendencia(); // de uma mensagem anterior, ainda sem resposta
+    iaPropoe(proposta("89.90", "Alimentacao", "Almoço"), proposta("34.90", "Alimentacao", "Café"));
+    webhookService.processarWebhook(payloadTexto("wamid-lote-1", FROM, "dois gastos"), "sig");
+    aguardarResultado("wamid-lote-1", "CONFIRMACAO_PENDENTE");
+
+    webhookService.processarWebhook(payloadTexto("wamid-lote-sim", FROM, "sim todos"), "sig");
+
+    aguardarResultado("wamid-lote-sim", "GRAVADA");
+    assertThat(contarLancamentos(empresaId)).isEqualTo(2);
+    assertThat(status(antiga)).isEqualTo("PENDENTE");
+  }
+
+  @Test
+  void dataInvalidaDaIaRejeitaSemCriarPendencia() throws Exception {
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(
+            com.controlefinanceiro.ai.RespostasIa.montarRespostaLancamento(
+                new ArrayList<>(
+                    List.of(
+                        proposta("10.00", "Alimentacao", "Ok"),
+                        new com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento(
+                            "SAIDA",
+                            new java.math.BigDecimal("50.00"),
+                            "2026-02-29", // 2026 não é bissexto
+                            null,
+                            "Alimentacao",
+                            "Mercado")))));
+    String messageId = "wamid-data-invalida";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "gastei 50 dia 29/02"), "sig");
+
+    aguardarResultado(messageId, "REJEITADA");
+    assertThat(pendencias()).isEmpty();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("data"), eq(messageId));
+  }
+
+  @Test
+  void maisDeDezLancamentosNumaMensagemSaoRecusados() throws Exception {
+    com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento[] onze =
+        new com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento[11];
+    for (int i = 0; i < onze.length; i++) {
+      onze[i] = proposta((10 + i) + ".00", "Alimentacao", "Item " + i);
+    }
+    iaPropoe(onze);
+    String messageId = "wamid-onze";
+
+    webhookService.processarWebhook(payloadTexto(messageId, FROM, "lista grande"), "sig");
+
+    aguardarResultado(messageId, "REJEITADA");
+    assertThat(pendencias()).isEmpty();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("no máximo 10"), eq(messageId));
+  }
+
+  @Test
   void naoTodosCancelaTodasAsPendencias() throws Exception {
     iaPropoe(proposta("89.90", "Alimentacao", "Almoço"), proposta("34.90", "Alimentacao", "Café"));
     webhookService.processarWebhook(payloadTexto("wamid-duas-3", FROM, "dois gastos"), "sig");

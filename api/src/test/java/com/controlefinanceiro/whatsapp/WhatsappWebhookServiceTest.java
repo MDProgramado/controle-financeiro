@@ -49,7 +49,6 @@ class WhatsappWebhookServiceTest {
         new WhatsappWebhookService(
             telefoneRepository,
             mensagemRepository,
-            mock(WhatsappConfirmacaoPendenteRepository.class),
             envioService,
             motor,
             mock(CategoriaDaProposta.class),
