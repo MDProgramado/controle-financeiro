@@ -46,8 +46,21 @@ class ProblemDetailExceptionHandlerTest {
         .andExpect(jsonPath("$.status").value(400));
   }
 
+  @Test
+  void conflitoOtimistaRetorna409ProblemDetail() throws Exception {
+    mvc.perform(get("/conflito"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.status").value(409))
+        .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Atualize")));
+  }
+
   @RestController
   static class DummyController {
+    @GetMapping("/conflito")
+    void conflito() {
+      throw new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, 1L);
+    }
+
     @PostMapping("/somente-post")
     void somentePost() {}
 

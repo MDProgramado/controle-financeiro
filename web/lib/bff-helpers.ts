@@ -10,6 +10,8 @@ const CAMINHOS_PERMITIDOS = [
   "/api/ai/rag",
   "/api/importacoes",
   "/api/contas-a-pagar",
+  "/api/faturas-cartao",
+  "/api/contas-recorrentes",
   "/api/usuarios",
   "/api/helpdesk/tickets",
   "/api/admin/helpdesk/tickets",

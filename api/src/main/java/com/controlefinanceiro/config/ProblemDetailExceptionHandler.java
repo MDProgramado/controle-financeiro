@@ -107,6 +107,19 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
   }
 
+  @ExceptionHandler(com.controlefinanceiro.conta.FaturaCartaoNaoEncontradaException.class)
+  public ProblemDetail faturaNaoEncontrada(
+      com.controlefinanceiro.conta.FaturaCartaoNaoEncontradaException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+  }
+
+  /** Operação que não cabe no estado atual (ex.: excluir o lançamento que paga uma conta) → 409. */
+  @ExceptionHandler(com.controlefinanceiro.common.OperacaoConflitanteException.class)
+  public ProblemDetail operacaoConflitante(
+      com.controlefinanceiro.common.OperacaoConflitanteException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+  }
+
   @ExceptionHandler(TicketStatusInvalidoException.class)
   public ProblemDetail ticketStatusInvalido(TicketStatusInvalidoException ex) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
@@ -308,6 +321,19 @@ public class ProblemDetailExceptionHandler {
     LOG.error("Estado ilegal inesperado", ex);
     return ProblemDetail.forStatusAndDetail(
         HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno. Tente novamente em instantes.");
+  }
+
+  /**
+   * Duas operações ao mesmo tempo no mesmo registro com @Version (ex.: pagar e desfazer a baixa em
+   * duas abas): a segunda perde. É conflito de estado (409), não erro interno.
+   */
+  @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+  public ProblemDetail conflitoOtimista(
+      org.springframework.dao.OptimisticLockingFailureException ex) {
+    LOG.info("Conflito de concorrência otimista: {}", ex.getClass().getSimpleName());
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT,
+        "Este registro foi alterado em paralelo. Atualize a página e tente de novo.");
   }
 
   /** Fallback final: 500 fixo, sem vazar detalhe interno. */

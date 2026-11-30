@@ -91,6 +91,22 @@ public class LancamentoService {
         lancamentoRepository
             .findByIdAndEmpresaIdAndUsuarioId(id, empresaId, usuarioId)
             .orElseThrow(() -> naoEncontrado(id, empresaId));
+    // O lançamento que paga uma conta é referenciado por ela (FK): excluir direto dava 500 e,
+    // se passasse, a conta ficaria "paga" sem pagamento. O caminho certo é desfazer a baixa.
+    Long contasVinculadas =
+        entityManager
+            .createQuery(
+                "select count(c) from ContaAPagar c where c.lancamentoId = :id"
+                    + " and c.empresa.id = :empresaId",
+                Long.class)
+            .setParameter("id", lancamento.getId())
+            .setParameter("empresaId", empresaId)
+            .getSingleResult();
+    if (contasVinculadas > 0) {
+      throw new com.controlefinanceiro.common.OperacaoConflitanteException(
+          "Este lançamento é o pagamento de uma conta. Use 'desfazer baixa' na tela de contas a"
+              + " pagar.");
+    }
     lancamentoRepository.delete(lancamento);
   }
 

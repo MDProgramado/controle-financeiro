@@ -3,6 +3,11 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, AlertTriangle, Search } from "lucide-react";
+import { centavosDeString } from "@/lib/money";
+import { formatarBRL } from "@/lib/format";
+import { ContaAPagarForm, type ContaEmEdicao } from "@/components/ContaAPagarForm";
+import { FaturasCartao } from "@/components/FaturasCartao";
+import { ContasFixas } from "@/components/ContasFixas";
 import {
   Table,
   TableBody,
@@ -16,9 +21,14 @@ export interface ContaAPagarItem {
   id: string;
   descricao: string;
   valor: number;
-  dataVencimento: string;
+  dataVencimento: string | null;
   status: "PENDENTE" | "PAGO" | "VENCIDO";
   categoriaNome?: string;
+  categoriaId?: number | null;
+  faturaId?: number | null;
+  parcelaAtual?: number | null;
+  parcelaTotal?: number | null;
+  origem?: string;
 }
 
 interface ContasAPagarClientProps {
@@ -30,6 +40,16 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
   const [statusFiltro, setStatusFiltro] = useState<string>("TODOS");
   const [busca, setBusca] = useState("");
   const [pagandoId, setPagandoId] = useState<string | null>(null);
+  const [estornandoId, setEstornandoId] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
+  const [formulario, setFormulario] = useState<{ conta: ContaEmEdicao | null } | null>(null);
+  const [versao, setVersao] = useState(0);
+
+  const atualizar = () => {
+    setFormulario(null);
+    setVersao((v) => v + 1);
+    router.refresh();
+  };
   const [erroBaixa, setErroBaixa] = useState<string | null>(null);
 
   const contasFiltradas = useMemo(() => {
@@ -47,58 +67,96 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
     });
   }, [contasIniciais, statusFiltro, busca]);
 
+  // Totais em centavos (BigInt): somar valores em ponto flutuante perde centavos.
   const totais = useMemo(() => {
+    const zero = BigInt(0);
     return contasIniciais.reduce(
       (acc, item) => {
-        if (item.status === "PAGO") acc.pago += item.valor;
-        else if (item.status === "VENCIDO") acc.vencido += item.valor;
-        else acc.pendente += item.valor;
+        const centavos = centavosDeString(String(item.valor)) ?? zero;
+        if (item.status === "PAGO") acc.pago += centavos;
+        else if (item.status === "VENCIDO") acc.vencido += centavos;
+        else acc.pendente += centavos;
         return acc;
       },
-      { pendente: 0, vencido: 0, pago: 0 }
+      { pendente: zero, vencido: zero, pago: zero }
     );
   }, [contasIniciais]);
 
-  const formatarMoeda = (valor: number) =>
-    new Intl.NumberFormat("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    }).format(valor);
+  const valorDaConta = (valor: number) =>
+    formatarBRL(centavosDeString(String(valor)) ?? BigInt(0));
+
+  // "YYYY-MM-DD" -> "DD/MM/YYYY" sem passar por Date (que interpreta em UTC/fuso local).
+  const formatarData = (data: string | null) => {
+    if (!data) return "—";
+    const [ano, mes, dia] = data.slice(0, 10).split("-");
+    return ano && mes && dia ? `${dia}/${mes}/${ano}` : data;
+  };
+
+  const mensagemDeErro = async (res: Response, padrao: string) => {
+    try {
+      const dados = (await res.json()) as { detail?: string; erro?: string };
+      return dados?.detail ?? dados?.erro ?? padrao;
+    } catch {
+      return padrao;
+    }
+  };
 
   const handleDarBaixa = async (id: string) => {
     setErroBaixa(null);
     try {
       setPagandoId(id);
+      // Sem data: o backend usa hoje em America/Sao_Paulo. toISOString() é UTC e, depois das
+      // 21h em São Paulo, já seria o dia seguinte.
       const res = await fetch(`/api/contas-a-pagar/${id}/pagar`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          dataPagamento: new Date().toISOString().slice(0, 10),
-        }),
+        body: JSON.stringify({}),
       });
 
       if (!res.ok) {
-        let mensagem = "Não foi possível dar baixa na conta.";
-        try {
-          const dados = (await res.json()) as {
-            detail?: string;
-            erro?: string;
-          };
-          mensagem = dados?.detail ?? dados?.erro ?? mensagem;
-        } catch {
-          setErroBaixa("Não foi possível dar baixa na conta.");
-          return;
-        }
-        throw new Error(mensagem);
+        throw new Error(await mensagemDeErro(res, "Não foi possível dar baixa na conta."));
       }
 
-      router.refresh();
+      atualizar();
     } catch (err) {
       setErroBaixa(
         err instanceof Error ? err.message : "Erro ao dar baixa.",
       );
     } finally {
       setPagandoId(null);
+    }
+  };
+
+  const handleExcluir = async (conta: ContaAPagarItem) => {
+    if (!window.confirm(`Excluir a conta "${conta.descricao}"?`)) return;
+    setErroBaixa(null);
+    setExcluindoId(conta.id);
+    try {
+      const res = await fetch(`/api/contas-a-pagar/${conta.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        throw new Error(await mensagemDeErro(res, "Não foi possível excluir a conta."));
+      }
+      atualizar();
+    } catch (err) {
+      setErroBaixa(err instanceof Error ? err.message : "Erro ao excluir a conta.");
+    } finally {
+      setExcluindoId(null);
+    }
+  };
+
+  const handleDesfazerBaixa = async (id: string) => {
+    setErroBaixa(null);
+    try {
+      setEstornandoId(id);
+      const res = await fetch(`/api/contas-a-pagar/${id}/estornar`, { method: "POST" });
+      if (!res.ok) {
+        throw new Error(await mensagemDeErro(res, "Não foi possível desfazer a baixa."));
+      }
+      atualizar();
+    } catch (err) {
+      setErroBaixa(err instanceof Error ? err.message : "Erro ao desfazer a baixa.");
+    } finally {
+      setEstornandoId(null);
     }
   };
 
@@ -113,6 +171,29 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
         </p>
       )}
 
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setFormulario({ conta: null })}
+          className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+        >
+          Nova conta
+        </button>
+      </div>
+
+      {formulario && (
+        <ContaAPagarForm
+          key={formulario.conta?.id ?? "nova"}
+          conta={formulario.conta}
+          onSalvo={atualizar}
+          onCancelar={() => setFormulario(null)}
+        />
+      )}
+
+      <FaturasCartao versao={versao} onAlterado={atualizar} />
+
+      <ContasFixas onAlterado={() => router.refresh()} />
+
       {/* Cards de Resumo */}
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-xl border border-border bg-card p-5">
@@ -121,7 +202,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
             <Clock className="h-4 w-4 text-amber-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-foreground">
-            {formatarMoeda(totais.pendente)}
+            {formatarBRL(totais.pendente)}
           </p>
         </div>
 
@@ -131,7 +212,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
             <AlertTriangle className="h-4 w-4 text-destructive" />
           </div>
           <p className="mt-2 text-2xl font-bold text-destructive">
-            {formatarMoeda(totais.vencido)}
+            {formatarBRL(totais.vencido)}
           </p>
         </div>
 
@@ -141,7 +222,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-emerald-500">
-            {formatarMoeda(totais.pago)}
+            {formatarBRL(totais.pago)}
           </p>
         </div>
       </div>
@@ -203,9 +284,7 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                     {conta.categoriaNome || "—"}
                   </TableCell>
                   <TableCell className="px-4">
-                    {new Date(`${conta.dataVencimento.slice(0, 10)}T12:00:00`).toLocaleDateString(
-                      "pt-BR"
-                    )}
+                    {formatarData(conta.dataVencimento)}
                   </TableCell>
                   <TableCell className="px-4">
                     <span
@@ -225,10 +304,30 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                     </span>
                   </TableCell>
                   <TableCell className="text-right font-semibold px-4">
-                    {formatarMoeda(conta.valor)}
+                    {valorDaConta(conta.valor)}
                   </TableCell>
                   <TableCell className="text-right px-4">
                     {conta.status !== "PAGO" ? (
+                      <div className="flex justify-end gap-2">
+                      {(conta.origem === "MANUAL" || conta.origem === "RECORRENTE") && (
+                      <>
+                      <button
+                        type="button"
+                        onClick={() => setFormulario({ conta })}
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={excluindoId === conta.id}
+                        onClick={() => handleExcluir(conta)}
+                        className="rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                      >
+                        {excluindoId === conta.id ? "Excluindo…" : "Excluir"}
+                      </button>
+                      </>
+                      )}
                       <button
                         type="button"
                         disabled={pagandoId === conta.id}
@@ -237,8 +336,16 @@ export function ContasAPagarClient({ contasIniciais }: ContasAPagarClientProps) 
                       >
                         {pagandoId === conta.id ? "Baixando…" : "Dar baixa"}
                       </button>
+                      </div>
                     ) : (
-                      <span className="text-xs text-muted-foreground">Quitada</span>
+                      <button
+                        type="button"
+                        disabled={estornandoId === conta.id}
+                        onClick={() => handleDesfazerBaixa(conta.id)}
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                      >
+                        {estornandoId === conta.id ? "Desfazendo…" : "Desfazer baixa"}
+                      </button>
                     )}
                   </TableCell>
                 </TableRow>
