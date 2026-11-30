@@ -280,6 +280,41 @@ public class UsuarioTelefoneService {
     return telefoneRepository.findFirstByUsuarioIdAndAtivoTrue(usuarioId);
   }
 
+  /** Preferência do lembrete de vencimento do usuário do token. */
+  public record PreferenciaLembrete(boolean disponivel, boolean ativo, String telefone) {}
+
+  /**
+   * {@code disponivel} = o usuário tem telefone verificado e ativo; {@code ativo} = algum deles
+   * pediu o lembrete. O número volta mascarado.
+   */
+  @Transactional(readOnly = true)
+  public PreferenciaLembrete preferenciaLembrete(Long empresaId, Long usuarioId) {
+    List<UsuarioTelefone> telefones = telefoneRepository.verificadosDoUsuario(empresaId, usuarioId);
+    if (telefones.isEmpty()) {
+      return new PreferenciaLembrete(false, false, null);
+    }
+    boolean ativo = telefones.stream().anyMatch(UsuarioTelefone::isLembreteVencimento);
+    return new PreferenciaLembrete(true, ativo, mascararNumero(telefones.get(0).getNumeroE164()));
+  }
+
+  /**
+   * Liga/desliga o lembrete em todos os telefones verificados do usuário do token. Ligar sem
+   * telefone verificado é 409 (não há para onde mandar); desligar sempre funciona.
+   */
+  @Transactional
+  public PreferenciaLembrete definirLembrete(Long empresaId, Long usuarioId, boolean ativo) {
+    List<UsuarioTelefone> telefones = telefoneRepository.verificadosDoUsuario(empresaId, usuarioId);
+    if (telefones.isEmpty() && !ativo) {
+      return new PreferenciaLembrete(false, false, null); // desligar é idempotente
+    }
+    if (telefones.isEmpty()) {
+      throw new com.controlefinanceiro.common.OperacaoConflitanteException(
+          "Vincule e verifique um número de WhatsApp antes de ligar o lembrete.");
+    }
+    telefones.forEach(t -> t.setLembreteVencimento(ativo));
+    return new PreferenciaLembrete(true, ativo, mascararNumero(telefones.get(0).getNumeroE164()));
+  }
+
   /** Gera código aleatório de 6 dígitos. */
   private String gerarCodigo() {
     BigInteger num = new BigInteger(CODIGO_DIGITOS * 4, random);

@@ -50,6 +50,18 @@ public class UsuarioTelefone {
   @Column(name = "meta_user_id", length = 128)
   private String metaUserId;
 
+  /** Opt-in do lembrete diário de contas a vencer (desligado por padrão). */
+  @Column(name = "lembrete_vencimento", nullable = false)
+  private boolean lembreteVencimento;
+
+  public boolean isLembreteVencimento() {
+    return lembreteVencimento;
+  }
+
+  public void setLembreteVencimento(boolean lembreteVencimento) {
+    this.lembreteVencimento = lembreteVencimento;
+  }
+
   public String getMetaUserId() {
     return metaUserId;
   }
