@@ -412,8 +412,8 @@ public class AiClient {
       }
     }
 
-    throw new ServicoIaIndisponivelException(
-        "Serviço de IA indisponível no momento. Tente novamente em instantes.");
+    throw new CascataEsgotadaException(
+        "Serviço de IA indisponível no momento. Tente novamente em instantes.", usos);
   }
 
   /**
