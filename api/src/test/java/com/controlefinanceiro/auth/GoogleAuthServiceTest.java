@@ -47,7 +47,22 @@ class GoogleAuthServiceTest {
     tokenValidator = mock(GoogleTokenValidator.class);
     service =
         new GoogleAuthService(
-            usuarioRepository, onboarding, conviteService, jwtService, tokenValidator);
+            usuarioRepository,
+            onboarding,
+            conviteService,
+            jwtService,
+            tokenValidator,
+            new org.springframework.security.crypto.password.PasswordEncoder() {
+              @Override
+              public String encode(CharSequence senha) {
+                return "hash:" + senha;
+              }
+
+              @Override
+              public boolean matches(CharSequence senha, String hash) {
+                return ("hash:" + senha).equals(hash);
+              }
+            });
   }
 
   @Test
@@ -111,6 +126,57 @@ class GoogleAuthServiceTest {
     assertThat(captor.getValue().getEmpresa().getId()).isEqualTo(77L);
     verify(onboarding, never())
         .onboardingComGoogle(anyString(), anyString(), anyString(), anyString());
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName(
+      "C1: Google assumindo conta de senha NÃO verificada apaga a senha e derruba as sessões")
+  void contaNaoVerificadaPerdeASenhaAoVincularGoogle() {
+    Usuario conta = usuario(55L, 77L, null, false);
+    conta.setSenhaHash("senha-de-quem-cadastrou-antes");
+    conta.setTokenVersion(3);
+    when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(conta));
+    when(usuarioRepository.findByGoogleSub(SUB)).thenReturn(Optional.empty());
+    when(jwtService.gerarToken(conta)).thenReturn("jwt");
+
+    service.autenticar(dados(), "LOGIN", null);
+
+    assertThat(conta.getSenhaHash()).isNotEqualTo("senha-de-quem-cadastrou-antes");
+    assertThat(conta.getTokenVersion()).isEqualTo(4);
+    assertThat(conta.isEmailVerificado()).isTrue();
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName(
+      "ADMIN com e-mail nunca verificado (ex.: admin da semente) não é assumido pelo Google")
+  void adminNaoVerificadoNaoEVinculado() {
+    Usuario admin = usuario(1L, 1L, null, false);
+    admin.setRole("ADMIN");
+    admin.setSenhaHash("senha-do-operador");
+    when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(admin));
+    when(usuarioRepository.findByGoogleSub(SUB)).thenReturn(Optional.empty());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> service.autenticar(dados(), "LOGIN", null))
+        .isInstanceOf(com.controlefinanceiro.common.CredenciaisInvalidasException.class);
+    assertThat(admin.getGoogleSub()).isNull();
+    assertThat(admin.getSenhaHash()).isEqualTo("senha-do-operador");
+    verify(usuarioRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("conta já verificada mantém a senha ao vincular Google")
+  void contaVerificadaMantemSenha() {
+    Usuario conta = usuario(55L, 77L, null, true);
+    conta.setSenhaHash("senha-do-dono");
+    conta.setTokenVersion(3);
+    when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(conta));
+    when(usuarioRepository.findByGoogleSub(SUB)).thenReturn(Optional.empty());
+
+    service.autenticar(dados(), "LOGIN", null);
+
+    assertThat(conta.getSenhaHash()).isEqualTo("senha-do-dono");
+    assertThat(conta.getTokenVersion()).isEqualTo(3);
   }
 
   @Test
@@ -196,7 +262,7 @@ class GoogleAuthServiceTest {
     usuario.setEmpresa(empresa);
     usuario.setEmail(EMAIL);
     usuario.setNome(NOME);
-    usuario.setRole("ADMIN");
+    usuario.setRole("USER");
     usuario.setAtivo(true);
     usuario.setGoogleSub(googleSub);
     usuario.setEmailVerificado(emailVerificado);

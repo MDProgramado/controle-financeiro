@@ -18,10 +18,12 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,6 +34,13 @@ import tools.jackson.databind.node.ObjectNode;
 public class FerramentasFinanceiras {
 
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+  /** Fontes mostradas ao usuário por resposta (o chat exibe recolhido em "Fontes (n)"). */
+  static final int MAXIMO_FONTES = 3;
+
+  /** Trechos buscados além do topK, só para achar fonte pública (nunca vão ao modelo). */
+  static final int EXTRA_PARA_FONTES = 3;
+
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final BigDecimal CEM = BigDecimal.valueOf(100);
   private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
@@ -286,8 +295,13 @@ public class FerramentasFinanceiras {
   public ResultadoFerramenta consultarBaseConhecimento(JsonNode args, ContextoFerramenta contexto) {
     String consulta = args != null && args.hasNonNull("query") ? args.path("query").asString() : "";
     int topK = Math.max(1, Math.min(intDe(args, "topK", 5), 10));
-    RagSearchService.ResultadoBusca busca = ragSearchService.buscarComUso(consulta, topK);
-    List<RagTrecho> trechos = busca == null ? null : busca.trechos();
+    // Busca uns trechos a mais (mesma chamada) só para achar fonte pública quando os primeiros
+    // são material interno; o modelo recebe só os topK primeiros.
+    RagSearchService.ResultadoBusca busca =
+        ragSearchService.buscarComUso(consulta, Math.min(topK + EXTRA_PARA_FONTES, 10));
+    List<RagTrecho> encontrados = busca == null ? null : busca.trechos();
+    List<RagTrecho> trechos =
+        encontrados == null ? null : encontrados.subList(0, Math.min(topK, encontrados.size()));
     // Uso do embedding da consulta: entra no ai_uso_diario da mensagem (via AiService).
     List<com.controlefinanceiro.ai.UsoIa> usos = busca == null ? List.of() : busca.usos();
     if (trechos == null || trechos.isEmpty()) {
@@ -299,6 +313,7 @@ public class FerramentasFinanceiras {
 
     ArrayNode array = MAPPER.createArrayNode();
     List<AiResponse.AiCitacao> citacoes = new ArrayList<>();
+    Set<String> fontesCitadas = new HashSet<>();
     for (RagTrecho trecho : trechos) {
       ObjectNode item = array.addObject();
       item.put("chunk_id", trecho.chunkId());
@@ -308,6 +323,26 @@ public class FerramentasFinanceiras {
       item.put("vigencia", trecho.vigencia());
       item.put("dispositivo", trecho.dispositivo());
       item.put("texto", trecho.texto());
+      citar(trecho, citacoes, fontesCitadas);
+    }
+    // Nenhuma fonte pública entre os trechos do modelo: cita a primeira pública dos extras.
+    if (citacoes.isEmpty()) {
+      for (RagTrecho extra : encontrados.subList(trechos.size(), encontrados.size())) {
+        citar(extra, citacoes, fontesCitadas);
+      }
+    }
+    ObjectNode json = MAPPER.createObjectNode();
+    json.put("consulta", consulta);
+    json.set("trechos", array);
+    return new ResultadoFerramenta(json.toString(), citacoes, usos);
+  }
+
+  /** O usuário vê só fontes públicas, uma vez cada, no máximo {@link #MAXIMO_FONTES}. */
+  private static void citar(
+      RagTrecho trecho, List<AiResponse.AiCitacao> citacoes, Set<String> fontesCitadas) {
+    if (trecho.fonteParaUsuario()
+        && citacoes.size() < MAXIMO_FONTES
+        && fontesCitadas.add(trecho.sourceId())) {
       citacoes.add(
           new AiResponse.AiCitacao(
               trecho.sourceId(),
@@ -316,10 +351,6 @@ public class FerramentasFinanceiras {
               trecho.vigencia(),
               trecho.dispositivo()));
     }
-    ObjectNode json = MAPPER.createObjectNode();
-    json.put("consulta", consulta);
-    json.set("trechos", array);
-    return new ResultadoFerramenta(json.toString(), citacoes, usos);
   }
 
   private ObjectNode grupoJson(BigDecimal total, BigDecimal renda, BigDecimal alvo) {

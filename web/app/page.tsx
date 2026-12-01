@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import Link from "next/link";
 import { Plus, ArrowUpRight, Sparkles, ShieldCheck, AlertTriangle } from "lucide-react";
 import { getMe, getDashboard } from "@/lib/api";
@@ -46,9 +46,12 @@ export default async function Home({ searchParams }: PageProps) {
   const sp = await searchParams;
 
   const mesSelecionado = Array.isArray(sp.mes) ? sp.mes[0] : sp.mes;
-  const [anoStr, mesStr] = (
-    mesSelecionado ?? new Date().toISOString().slice(0, 7)
-  ).split("-");
+  // "?mes=abc" ou "2026-13" cai no mês atual em vez de virar erro (ou logout).
+  const mesValido =
+    mesSelecionado && /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(mesSelecionado)
+      ? mesSelecionado
+      : new Date().toISOString().slice(0, 7);
+  const [anoStr, mesStr] = mesValido.split("-");
   const ano = parseInt(anoStr, 10);
   const mes = parseInt(mesStr, 10);
 
@@ -64,9 +67,15 @@ export default async function Home({ searchParams }: PageProps) {
     return { ano: d.getFullYear(), mes: d.getMonth() + 1, d };
   });
 
+  // Meses anteriores são complemento do gráfico: se um falhar, aparece zerado (não derruba a página).
   const dashboards = await Promise.all(
     referencias.map((r, i) =>
-      i === 0 ? Promise.resolve(dados) : getDashboard(r.ano, r.mes),
+      i === 0
+        ? Promise.resolve(dados)
+        : getDashboard(r.ano, r.mes).catch((erro) => {
+            unstable_rethrow(erro);
+            return null;
+          }),
     ),
   );
 

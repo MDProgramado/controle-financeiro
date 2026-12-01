@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -36,8 +37,13 @@ public class GuardrailSaida {
           "<" + SanitizadorPrompt.TAG_FERRAMENTA,
           "</" + SanitizadorPrompt.TAG_FERRAMENTA);
 
-  /** Citação no formato pedido pelo prompt: {@code [título — órgão, vigência, ... (source_id)]}. */
-  private static final Pattern CITACAO = Pattern.compile("\\s*\\[[^\\[\\]]*—[^\\[\\]]*]");
+  /**
+   * Citação no formato da base: {@code [título — órgão, vigência, ...]}, numa linha só, com
+   * travessão ou meia-risca. Não pega link markdown ({@code [texto — x](url)}) e consome só o
+   * espaço horizontal antes, sem juntar parágrafos.
+   */
+  private static final Pattern CITACAO =
+      Pattern.compile("[ \\t]*\\[[^\\[\\]\\n]*[—–][^\\[\\]\\n]*](?!\\()");
 
   /** {@code true} quando a resposta contém o canário do system prompt ou as tags de dados. */
   public boolean vazaInstrucoes(String texto) {
@@ -78,12 +84,22 @@ public class GuardrailSaida {
     return resposta.comResposta(resposta.resposta().stripTrailing() + " " + AVISO_CONFERIR);
   }
 
-  /** Sem fonte recuperada pelo RAG, remove citações no formato da base (seriam inventadas). */
-  public String removerCitacoesSemFonte(String texto, List<AiResponse.AiCitacao> citacoes) {
-    if (texto == null || (citacoes != null && !citacoes.isEmpty())) {
-      return texto;
+  /**
+   * Remove do texto as citações no formato da base ({@code [título — órgão, ...]}). As fontes reais
+   * vão à parte, em {@code citacoes}, e o chat as mostra recolhidas; no texto elas só poluem a
+   * leitura (e, sem fonte recuperada, seriam inventadas).
+   */
+  public String removerCitacoesDoTexto(String texto) {
+    return semCitacoes(texto);
+  }
+
+  /** Mesma limpeza, para quem não tem a instância (histórico do chat). */
+  public static String semCitacoes(String texto) {
+    if (texto == null) {
+      return null;
     }
-    return CITACAO.matcher(texto).replaceAll("");
+    Matcher citacao = CITACAO.matcher(texto);
+    return citacao.find() ? citacao.replaceAll("").trim() : texto;
   }
 
   private boolean suspeita(BigDecimal valor, String dataIso) {

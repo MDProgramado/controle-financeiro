@@ -45,9 +45,12 @@ export default async function LancamentosPage({
   const sp = await searchParams;
 
   const mesSelecionado = Array.isArray(sp.mes) ? sp.mes[0] : sp.mes;
-  const [anoStr, mesStr] = (
-    mesSelecionado ?? new Date().toISOString().slice(0, 7)
-  ).split("-");
+  // "?mes=abc" ou "2026-13" cai no mês atual em vez de virar NaN.
+  const mesValido =
+    mesSelecionado && /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(mesSelecionado)
+      ? mesSelecionado
+      : new Date().toISOString().slice(0, 7);
+  const [anoStr, mesStr] = mesValido.split("-");
   const ano = parseInt(anoStr, 10);
   const mes = parseInt(mesStr, 10);
 
