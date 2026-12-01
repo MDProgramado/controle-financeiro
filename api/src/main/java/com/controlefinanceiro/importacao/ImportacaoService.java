@@ -226,6 +226,8 @@ public class ImportacaoService {
             new DocumentoAnalise(
                 nome, "ERRO", e.getMessage(), null, null, null, null, List.of(), List.of()));
       } catch (IOException e) {
+        // Inclui PDF malformado (o extrator converte as RuntimeException do PDFBox): ERRO só deste
+        // arquivo, sem derrubar o lote.
         LOG.warn("Falha ao ler {}: {}", LogRedacao.paraLog(nome), LogRedacao.mensagem(e));
         documentos.add(
             new DocumentoAnalise(

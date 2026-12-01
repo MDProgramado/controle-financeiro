@@ -146,4 +146,39 @@ class PdfTextoExtractorTest {
     assertThatThrownBy(() -> extratorRestrito.extrair(PDF_DUPAGINAS))
         .isInstanceOf(PdfDemasiadoGrandeException.class);
   }
+
+  @Test
+  @DisplayName("bomba de descompressão (Flate) é recusada antes de extrair o texto")
+  void bombaDeDescompressaoRecusada() throws Exception {
+    byte[] pdf;
+    try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
+      org.apache.pdfbox.pdmodel.PDPage pagina = new org.apache.pdfbox.pdmodel.PDPage();
+      doc.addPage(pagina);
+      // 3 MB de espaços comprimem para poucos KB: inflado passa do teto de 1 MB.
+      byte[] espacos = new byte[3 * 1024 * 1024];
+      java.util.Arrays.fill(espacos, (byte) ' ');
+      org.apache.pdfbox.pdmodel.common.PDStream conteudo =
+          new org.apache.pdfbox.pdmodel.common.PDStream(
+              doc,
+              new java.io.ByteArrayInputStream(espacos),
+              org.apache.pdfbox.cos.COSName.FLATE_DECODE);
+      pagina.setContents(conteudo);
+      java.io.ByteArrayOutputStream saida = new java.io.ByteArrayOutputStream();
+      doc.save(saida);
+      pdf = saida.toByteArray();
+    }
+    assertThat(pdf.length).isLessThan(1024 * 1024);
+    PdfTextoExtractor comTetoBaixo = new PdfTextoExtractor(200, 200_000, 1024 * 1024);
+
+    assertThatThrownBy(() -> comTetoBaixo.extrair(pdf))
+        .isInstanceOf(PdfDemasiadoGrandeException.class)
+        .hasMessageContaining("descomprimido");
+  }
+
+  @Test
+  @DisplayName("bytes que não são PDF viram IOException (o serviço marca ERRO só do arquivo)")
+  void lixoViraIoException() {
+    assertThatThrownBy(() -> extractor.extrair("não é pdf".getBytes(StandardCharsets.UTF_8)))
+        .isInstanceOf(java.io.IOException.class);
+  }
 }
