@@ -8,7 +8,11 @@ import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** Persistência da tabela {@code ai_uso_diario} (sempre escopada por {@code empresa_id}). */
+/**
+ * Persistência da tabela {@code ai_uso_diario}. Consultas financeiras são escopadas por {@code
+ * empresa_id}; {@link #custoGlobalDoDia(LocalDate, String)} é a exceção intencional (agregado sem
+ * dado pessoal) usada só pelo teto global de custo da IA.
+ */
 @Repository
 public class AiUsoRepository {
 
@@ -76,6 +80,20 @@ public class AiUsoRepository {
             BigDecimal.class,
             empresaId,
             usuarioId,
+            Date.valueOf(data),
+            operacao);
+    return custo == null ? BigDecimal.ZERO : custo;
+  }
+
+  /**
+   * Custo (USD) global do dia para uma operação (todos os usuários/empresas); zero sem registro.
+   */
+  public BigDecimal custoGlobalDoDia(LocalDate data, String operacao) {
+    BigDecimal custo =
+        jdbc.queryForObject(
+            "SELECT COALESCE(SUM(custo_usd), 0) FROM ai_uso_diario"
+                + " WHERE data = ? AND operacao = ?",
+            BigDecimal.class,
             Date.valueOf(data),
             operacao);
     return custo == null ? BigDecimal.ZERO : custo;

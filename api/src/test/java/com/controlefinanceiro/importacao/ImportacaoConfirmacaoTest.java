@@ -82,6 +82,7 @@ class ImportacaoConfirmacaoTest {
         new ImportacaoService(
             mock(PdfTextoExtractor.class),
             mock(IaExtracaoService.class),
+            mock(LimiteImportacaoService.class),
             mapeadorCategoria,
             new AnalisadorConsolidado(),
             documentoRepository,

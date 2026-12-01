@@ -96,6 +96,12 @@ platform:
 importacao:
   max-paginas: ${IMPORTACAO_MAX_PAGINAS:200}
   max-caracteres: ${IMPORTACAO_MAX_CARACTERES:200000}
+  max-memoria-bytes: ${IMPORTACAO_MAX_MEMORIA_BYTES:67108864}
+  limite:
+    arquivos-por-hora: ${IMPORTACAO_LIMITE_ARQUIVOS_POR_HORA:20}
+    arquivos-por-dia: ${IMPORTACAO_LIMITE_ARQUIVOS_POR_DIA:60}
+    custo-diario-usd: ${IMPORTACAO_LIMITE_CUSTO_DIARIO_USD:0.50}
+    custo-diario-global-usd: ${IMPORTACAO_LIMITE_CUSTO_DIARIO_GLOBAL_USD:5.00}
 
 # Segredo HS256 do JWT (Pitfall 6): por ambiente via env var JWT_SECRET (>= 32 bytes;
 # gere com `openssl rand -base64 48`). JwtService falha rápido se ausente/fraco.

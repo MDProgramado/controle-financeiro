@@ -72,6 +72,7 @@ public class ImportacaoService {
 
   private final PdfTextoExtractor pdfTextoExtractor;
   private final IaExtracaoService iaExtracaoService;
+  private final LimiteImportacaoService limiteImportacao;
   private com.controlefinanceiro.ai.motor.MotorIa motorIa;
 
   /** Motor de IA ativo (ai.motor); a aplicação sempre injeta (o @Primary MotorIaConfig). */
@@ -95,6 +96,7 @@ public class ImportacaoService {
   public ImportacaoService(
       PdfTextoExtractor pdfTextoExtractor,
       IaExtracaoService iaExtracaoService,
+      LimiteImportacaoService limiteImportacao,
       MapeadorCategoria mapeadorCategoria,
       AnalisadorConsolidado analisadorConsolidado,
       ImportacaoDocumentoRepository documentoRepository,
@@ -108,6 +110,7 @@ public class ImportacaoService {
       TransactionTemplate transactionTemplate) {
     this.pdfTextoExtractor = pdfTextoExtractor;
     this.iaExtracaoService = iaExtracaoService;
+    this.limiteImportacao = limiteImportacao;
     this.mapeadorCategoria = mapeadorCategoria;
     this.analisadorConsolidado = analisadorConsolidado;
     this.documentoRepository = documentoRepository;
@@ -184,8 +187,22 @@ public class ImportacaoService {
     List<ImportacaoFatura> faturasDoLote = new ArrayList<>();
     int errosDeIa = 0;
 
-    for (MultipartFile arquivo : arquivos) {
+    for (int indice = 0; indice < arquivos.length; indice++) {
+      MultipartFile arquivo = arquivos[indice];
       String nome = nomeDoArquivo(arquivo);
+      try {
+        // M1: reserva antes de processar este arquivo (contagem + orçamento).
+        limiteImportacao.reservarUm(empresaId, usuarioId);
+      } catch (LimiteImportacaoExcedidoException e) {
+        if (indice == 0) {
+          throw e;
+        }
+        documentos.add(
+            new DocumentoAnalise(
+                nome, "ERRO", e.getMessage(), null, null, null, null, List.of(), List.of()));
+        marcarRestanteComoLimite(documentos, arquivos, indice + 1, e.getMessage());
+        break;
+      }
       try {
         DocumentoAnalise resultado =
             analisarArquivo(arquivo, empresaId, usuarioId, usuario, categorias, nomesDasCategorias);
@@ -200,9 +217,15 @@ public class ImportacaoService {
           if (fatura != null) {
             faturasDoLote.add(fatura);
           }
+        } else if ("DUPLICADO".equals(resultado.status())
+            || "SEM_TEXTO".equals(resultado.status())) {
+          // L1: não consumiu custo de IA (ou não gerou análise efetiva)
+          limiteImportacao.liberar(usuarioId, 1);
         }
       } catch (ServicoIaIndisponivelException e) {
         errosDeIa++;
+        // Não libera cota: houve tentativas/custos registrados (CascataEsgotadaException já soma
+        // usos).
         LOG.warn(
             "IA indisponível ao analisar {}: {}", LogRedacao.paraLog(nome), LogRedacao.mensagem(e));
         documentos.add(
@@ -217,17 +240,18 @@ public class ImportacaoService {
                 List.of(),
                 List.of()));
       } catch (ArquivoInvalidoException e) {
+        limiteImportacao.liberar(usuarioId, 1);
         documentos.add(
             new DocumentoAnalise(
                 nome, "ERRO", e.getMessage(), null, null, null, null, List.of(), List.of()));
       } catch (PdfDemasiadoGrandeException e) {
+        limiteImportacao.liberar(usuarioId, 1);
         LOG.warn("PDF demasiado grande {}: {}", LogRedacao.paraLog(nome), LogRedacao.mensagem(e));
         documentos.add(
             new DocumentoAnalise(
                 nome, "ERRO", e.getMessage(), null, null, null, null, List.of(), List.of()));
       } catch (IOException e) {
-        // Inclui PDF malformado (o extrator converte as RuntimeException do PDFBox): ERRO só deste
-        // arquivo, sem derrubar o lote.
+        limiteImportacao.liberar(usuarioId, 1);
         LOG.warn("Falha ao ler {}: {}", LogRedacao.paraLog(nome), LogRedacao.mensagem(e));
         documentos.add(
             new DocumentoAnalise(
@@ -253,6 +277,16 @@ public class ImportacaoService {
     AnalisadorConsolidado.ResumoAnalitico resumo =
         analisadorConsolidado.montarResumo(itensDoLote, faturaPrincipal(faturasDoLote), null, null);
     return new ResultadoAnalise(documentos, resumo);
+  }
+
+  private void marcarRestanteComoLimite(
+      List<DocumentoAnalise> documentos, MultipartFile[] arquivos, int aPartirDe, String mensagem) {
+    for (int i = aPartirDe; i < arquivos.length; i++) {
+      String nome = nomeDoArquivo(arquivos[i]);
+      documentos.add(
+          new DocumentoAnalise(
+              nome, "ERRO", mensagem, null, null, null, null, List.of(), List.of()));
+    }
   }
 
   /* ============================ consulta e descarte ============================ */

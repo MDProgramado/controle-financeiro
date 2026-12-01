@@ -298,11 +298,22 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
   }
 
-  /** Teto de uso da importação de PDF → 429 com a mensagem para o usuário. */
-  @ExceptionHandler(com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException.class)
-  public ProblemDetail limiteImportacao(
-      com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException ex) {
+  /** Força bruta no login → 429, mensagem genérica (não diz se o e-mail existe). */
+  @ExceptionHandler(com.controlefinanceiro.common.MuitasTentativasException.class)
+  public ProblemDetail muitasTentativas(
+      com.controlefinanceiro.common.MuitasTentativasException ex) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+  }
+
+  /** Teto de uso da importação de PDF → 429 com a mensagem para o usuário (com Retry-After). */
+  @ExceptionHandler(com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException.class)
+  public org.springframework.http.ResponseEntity<ProblemDetail> limiteImportacao(
+      com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException ex) {
+    ProblemDetail body =
+        ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header("Retry-After", String.valueOf(ex.retryAfterSegundos()))
+        .body(body);
   }
 
   /** Número já vinculado a outra empresa → 409. */

@@ -21,7 +21,6 @@ import com.controlefinanceiro.importacao.ImportacaoDocumentoRepository;
 import com.controlefinanceiro.importacao.ImportacaoFaturaRepository;
 import com.controlefinanceiro.importacao.ImportacaoItemRepository;
 import com.controlefinanceiro.importacao.ImportacaoService;
-import com.controlefinanceiro.importacao.MapeadorCategoria;
 import com.controlefinanceiro.importacao.PdfTextoExtractor;
 import com.controlefinanceiro.importacao.model.ImportacaoDocumento;
 import com.controlefinanceiro.lancamento.Lancamento;
@@ -153,7 +152,8 @@ class IsolamentoUsuarioServicosTest {
         new ImportacaoService(
             mock(PdfTextoExtractor.class),
             mock(IaExtracaoService.class),
-            mock(MapeadorCategoria.class),
+            mock(com.controlefinanceiro.importacao.LimiteImportacaoService.class),
+            mock(com.controlefinanceiro.importacao.MapeadorCategoria.class),
             new AnalisadorConsolidado(),
             documentos,
             itens,
