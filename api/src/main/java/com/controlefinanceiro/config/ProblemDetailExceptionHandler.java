@@ -298,6 +298,13 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
   }
 
+  /** Teto de uso da importação de PDF → 429 com a mensagem para o usuário. */
+  @ExceptionHandler(com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException.class)
+  public ProblemDetail limiteImportacao(
+      com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+  }
+
   /** Número já vinculado a outra empresa → 409. */
   @ExceptionHandler(TelefoneJaVinculadoException.class)
   public ProblemDetail telefoneJaVinculado(TelefoneJaVinculadoException ex) {

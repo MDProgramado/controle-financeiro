@@ -3,6 +3,7 @@ package com.controlefinanceiro;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.controlefinanceiro.ai.AiClient;
@@ -71,7 +72,13 @@ import tools.jackson.databind.ObjectMapper;
 // ExtracaoDoisMotoresTest.
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "ai.motor=legado")
+    // Teto de uso da importação alto aqui: esta classe faz muitos uploads com o mesmo usuário; o
+    // teto tem testes próprios (LimiteImportacaoServiceTest e orcamentoDiarioEsgotadoRetorna429).
+    properties = {
+      "ai.motor=legado",
+      "importacao.limite.arquivos-por-hora=1000",
+      "importacao.limite.arquivos-por-dia=1000"
+    })
 class ImportacaoPdfIntegrationTest {
 
   @Container @ServiceConnection
@@ -134,6 +141,35 @@ class ImportacaoPdfIntegrationTest {
     jdbc.update("DELETE FROM importacao_fatura");
     jdbc.update("DELETE FROM importacao_item");
     jdbc.update("DELETE FROM importacao_documento");
+  }
+
+  @Test
+  @DisplayName("orçamento diário de IA da importação esgotado: 429 antes de ler o PDF")
+  void orcamentoDiarioEsgotadoRetorna429() throws Exception {
+    Long usuarioId =
+        jdbc.queryForObject(
+            "SELECT id FROM usuario WHERE email = 'admin@controle.com'", Long.class);
+    Long empresaId =
+        jdbc.queryForObject("SELECT empresa_id FROM usuario WHERE id = ?", Long.class, usuarioId);
+    java.time.LocalDate hojeSp = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+    jdbc.update(
+        "INSERT INTO ai_uso_diario (empresa_id, usuario_id, data, operacao, modelo, custo_usd,"
+            + " chamadas) VALUES (?, ?, ?, 'extracao', 'teste/orcamento', 0.50, 1)",
+        empresaId,
+        usuarioId,
+        java.sql.Date.valueOf(hojeSp));
+    try {
+      ResponseEntity<String> resposta =
+          upload(
+              "fatura.pdf", pdfComTexto("fatura do cartao vencimento limite parcela fechamento"));
+
+      assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+      assertThat(resposta.getBody()).contains("limite diário");
+      verifyNoInteractions(aiClient);
+      assertThat(contar("importacao_documento")).isZero();
+    } finally {
+      jdbc.update("DELETE FROM ai_uso_diario WHERE modelo = 'teste/orcamento'");
+    }
   }
 
   @Test

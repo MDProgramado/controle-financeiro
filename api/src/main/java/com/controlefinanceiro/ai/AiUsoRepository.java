@@ -67,6 +67,20 @@ public class AiUsoRepository {
         uso.chamadas());
   }
 
+  /** Custo (USD) do usuário no dia para uma operação; zero sem registro. */
+  public BigDecimal custoDoDia(Long empresaId, Long usuarioId, LocalDate data, String operacao) {
+    BigDecimal custo =
+        jdbc.queryForObject(
+            "SELECT COALESCE(SUM(custo_usd), 0) FROM ai_uso_diario"
+                + " WHERE empresa_id = ? AND usuario_id = ? AND data = ? AND operacao = ?",
+            BigDecimal.class,
+            empresaId,
+            usuarioId,
+            Date.valueOf(data),
+            operacao);
+    return custo == null ? BigDecimal.ZERO : custo;
+  }
+
   public List<UsoPorDia> porDiaEUsuario(Long empresaId, LocalDate de, LocalDate ate) {
     return jdbc.query(
         POR_DIA_E_USUARIO,
