@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { urlApiServidor } from "./api-url";
 import { API_TIMEOUT_MS } from "./bff-helpers";
 import type { ValorMonetario } from "./money";
@@ -11,6 +12,23 @@ function fetchApi(url: string, init: RequestInit = {}): Promise<Response> {
     cache: "no-store",
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
+}
+
+/**
+ * A API não respondeu como deveria (timeout, rede, 5xx, URL não configurada). Diferente de sessão
+ * inválida: o usuário NÃO deve ir para o login com "sessão expirada"; a página mostra o erro e
+ * permite tentar de novo (app/error.tsx).
+ */
+export class ApiIndisponivelError extends Error {
+  constructor(motivo: string) {
+    super(`API indisponível: ${motivo}`);
+    this.name = "ApiIndisponivelError";
+  }
+}
+
+/** Só 401/403 significam sessão inválida; o resto é falha da API, não do usuário. */
+export function sessaoInvalida(status: number): boolean {
+  return status === 401 || status === 403;
 }
 
 /** Shape de `GET /api/auth/me` (contrato da API — plano 02). */
@@ -30,24 +48,38 @@ export type SessionUser = {
  * rota `/api/me` (evita roundtrip HTTP interno durante o render; o contrato é
  * idêntico).
  *
- * Retorna `null` quando não há cookie, a API responde 401 (sessão expirada) ou
- * está inacessível — o chamador decide o redirect.
+ * Retorna `null` só quando a sessão é inválida (sem cookie, 401/403): o chamador manda para o
+ * login. API fora do ar, lenta (cold start da Render) ou com 5xx lança {@link ApiIndisponivelError}
+ * — o usuário logado não é deslogado por causa disso.
  */
 export async function getMe(): Promise<SessionUser | null> {
   const cookieStore = await cookies(); // Next 16: acesso SOMENTE assíncrono
   const token = cookieStore.get("sess")?.value;
   if (!token) return null;
   const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
+  if (!apiUrl) throw new ApiIndisponivelError("API_URL não configurada");
 
+  let res: Response;
   try {
-    const res = await fetchApi(`${apiUrl}/api/auth/me`, {
+    res = await fetchApi(`${apiUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
-    if (!res.ok) return null;
-    return (await res.json()) as SessionUser;
   } catch {
+    throw new ApiIndisponivelError("sem resposta");
+  }
+  if (sessaoInvalida(res.status)) return null;
+  if (!res.ok) throw new ApiIndisponivelError(`HTTP ${res.status}`);
+  return (await res.json()) as SessionUser;
+}
+
+/** Para o layout: nunca derruba a página inteira; sem usuário, a página decide. */
+export async function getMeSemFalhar(): Promise<SessionUser | null> {
+  try {
+    return await getMe();
+  } catch (erro) {
+    unstable_rethrow(erro); // sinais do Next (cookies() no prerender, redirect) seguem adiante
+    console.error("getMe falhou no layout", erro instanceof Error ? erro.name : "");
     return null;
   }
 }
@@ -71,8 +103,8 @@ export type DashboardData = {
  * um mês específico. Segue o mesmo padrão de `getMe()`: lê o cookie "sess",
  * envia `Authorization: Bearer <token>` e usa `cache: "no-store"`.
  *
- * Retorna `null` quando não há cookie de sessão ou a API não responde com OK.
- * O chamador decide o redirect para /login quando necessário.
+ * Retorna `null` só com sessão inválida (sem cookie, 401/403). Outras falhas lançam
+ * {@link ApiIndisponivelError}.
  */
 export async function getDashboard(
   ano: number,
@@ -82,21 +114,20 @@ export async function getDashboard(
   const token = cookieStore.get("sess")?.value;
   if (!token) return null;
   const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
+  if (!apiUrl) throw new ApiIndisponivelError("API_URL não configurada");
 
+  let res: Response;
   try {
-    const res = await fetchApi(
-      `${apiUrl}/api/dashboard?ano=${ano}&mes=${mes}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      },
-    );
-    if (!res.ok) return null;
-    return (await res.json()) as DashboardData;
+    res = await fetchApi(`${apiUrl}/api/dashboard?ano=${ano}&mes=${mes}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
   } catch {
-    return null;
+    throw new ApiIndisponivelError("sem resposta");
   }
+  if (sessaoInvalida(res.status)) return null;
+  if (!res.ok) throw new ApiIndisponivelError(`HTTP ${res.status}`);
+  return (await res.json()) as DashboardData;
 }
 
 /** Shape de `GET /api/lancamentos?ano=&mes=` (contrato da API — plano 03-04). */

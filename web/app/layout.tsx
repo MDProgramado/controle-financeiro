@@ -5,7 +5,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ImportacaoProvider } from "@/contexts/ImportacaoContext";
 import { ChatFlutuante } from "@/components/ai/ChatFlutuante";
-import { getMe } from "@/lib/api";
+import { getMeSemFalhar } from "@/lib/api";
 
 export const instant = false;
 
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const usuario = await getMe();
+  const usuario = await getMeSemFalhar();
 
   return (
     <html

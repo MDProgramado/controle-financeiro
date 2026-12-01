@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { extrairToken, googleFalha, motivoFalhaApi, motivoFalhaApi401 } from "../lib/auth-bff";
 import { googleClientId, googleOAuthHabilitado } from "../lib/google-oauth-config";
-import { limitarPorIp } from "../lib/rate-limit";
+import { CHAVE_REGISTROS_RATE_LIMIT, limitarPorIp, verificarLimite } from "../lib/rate-limit";
+import { urlApiServidor } from "../lib/api-url";
+import { cabecalhosSeguranca } from "../next.config";
 
 function requisicao(headers: Record<string, string> = {}) {
   return { headers: new Headers(headers) } as Parameters<typeof limitarPorIp>[0];
@@ -135,7 +137,6 @@ test("googleOAuthHabilitado exige flag, clientId e segredo", () => {
 });
 
 test("limite determinístico devolve excedeu e reiniciaEm sem depender do relógio", async () => {
-  const { verificarLimite } = await import("../lib/rate-limit");
   const chave = "janela-deterministica";
   const agora = 1_700_000_000_000;
   const req = requisicao({ "x-real-ip": "10.9.0.1" });
@@ -155,7 +156,6 @@ test("limite determinístico devolve excedeu e reiniciaEm sem depender do relóg
 });
 
 test("limite determinístico renova a janela depois do vencimento", async () => {
-  const { verificarLimite } = await import("../lib/rate-limit");
   const chave = "janela-renovada";
   const agora = 1_700_000_100_000;
   const req = requisicao({ "x-real-ip": "10.9.0.2" });
@@ -169,7 +169,6 @@ test("limite determinístico renova a janela depois do vencimento", async () => 
 });
 
 test("mapa do rate limit vive no globalThis e pode ser reiniciado por ele", async () => {
-  const { CHAVE_REGISTROS_RATE_LIMIT } = await import("../lib/rate-limit");
   const chave = "singleton-hmr";
   const req = requisicao({ "x-real-ip": "10.8.0.1" });
 
@@ -205,8 +204,6 @@ test("falha sem janela não informa Retry-After", () => {
 });
 
 test("urlApiServidor mantém API_URL em desenvolvimento e produção", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     { VERCEL_ENV: undefined, API_URL: "http://localhost:8080" },
     () => expect(urlApiServidor()).toBe("http://localhost:8080"),
@@ -223,8 +220,6 @@ test("urlApiServidor mantém API_URL em desenvolvimento e produção", async () 
 });
 
 test("preview exige API_URL_PREVIEW configurada", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     {
       VERCEL_ENV: "preview",
@@ -237,8 +232,6 @@ test("preview exige API_URL_PREVIEW configurada", async () => {
 });
 
 test("preview bloqueia alvo igual à produção mesmo com barra final", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     {
       VERCEL_ENV: "preview",
@@ -251,8 +244,6 @@ test("preview bloqueia alvo igual à produção mesmo com barra final", async ()
 });
 
 test("preview rejeita API_URL_PREVIEW inválida", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     {
       VERCEL_ENV: "preview",
@@ -265,8 +256,6 @@ test("preview rejeita API_URL_PREVIEW inválida", async () => {
 });
 
 test("preview exige API_URL_PRODUCAO para comparar origens", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     {
       VERCEL_ENV: "preview",
@@ -279,8 +268,6 @@ test("preview exige API_URL_PRODUCAO para comparar origens", async () => {
 });
 
 test("preview rejeita API_URL_PRODUCAO inválida", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     {
       VERCEL_ENV: "preview",
@@ -293,8 +280,6 @@ test("preview rejeita API_URL_PRODUCAO inválida", async () => {
 });
 
 test("preview aceita alvo distinto da produção", async () => {
-  const { urlApiServidor } = await import("../lib/api-url");
-
   comEnv(
     {
       VERCEL_ENV: "preview",
@@ -307,7 +292,6 @@ test("preview aceita alvo distinto da produção", async () => {
 });
 
 test("next.config expõe cabeçalhos de segurança sem iniciar servidor", async () => {
-  const { cabecalhosSeguranca } = await import("../next.config");
   const valores = new Map<string, string>();
   for (const cabecalho of cabecalhosSeguranca) {
     valores.set(cabecalho.key.toLowerCase(), cabecalho.value);
