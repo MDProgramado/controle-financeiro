@@ -7,6 +7,9 @@ import {
   gerarVerifier,
   googleStartHref,
 } from "../lib/google-oauth";
+import { validarTokenConvite, opcoesCookieConvite } from "../lib/google-convite";
+import { GET as getConvite } from "../app/convite/[token]/route";
+import { GET as getGoogleStart } from "../app/api/auth/google/start/route";
 
 async function comEnv(valores: Record<string, string | undefined>, callback: () => void | Promise<void>) {
   const anteriores = new Map<string, string | undefined>();
@@ -86,8 +89,6 @@ test("authorizeUrl monta Authorization Code + PKCE", () => {
 });
 
 test("valida token de convite apenas no formato base64url esperado", async () => {
-  const { validarTokenConvite } = await import("../lib/google-convite");
-
   expect(validarTokenConvite("convite_valido_1234567890")).toBe("convite_valido_1234567890");
   expect(validarTokenConvite("  convite_valido_1234567890  ")).toBe(
     "convite_valido_1234567890",
@@ -99,8 +100,6 @@ test("valida token de convite apenas no formato base64url esperado", async () =>
 });
 
 test("cookie de convite é httpOnly, lax e expira em 10 minutos", async () => {
-  const { opcoesCookieConvite } = await import("../lib/google-convite");
-
   await comEnv({ NODE_ENV: "development" }, () => {
     expect(opcoesCookieConvite()).toEqual({
       httpOnly: true,
@@ -117,9 +116,8 @@ test("cookie de convite é httpOnly, lax e expira em 10 minutos", async () => {
 
 test("rota de convite grava cookie e redireciona sem expor o token na URL", async () => {
   const token = "convite_valido_1234567890";
-  const { GET } = await import("../app/convite/[token]/route");
 
-  const resposta = await GET(new NextRequest(`http://localhost:3000/convite/${token}`), {
+  const resposta = await getConvite(new NextRequest(`http://localhost:3000/convite/${token}`), {
     params: Promise.resolve({ token }),
   });
 
@@ -136,9 +134,7 @@ test("rota de convite grava cookie e redireciona sem expor o token na URL", asyn
 });
 
 test("rota de convite rejeita token inválido sem iniciar OAuth", async () => {
-  const { GET } = await import("../app/convite/[token]/route");
-
-  const resposta = await GET(new NextRequest("http://localhost:3000/convite/curto"), {
+  const resposta = await getConvite(new NextRequest("http://localhost:3000/convite/curto"), {
     params: Promise.resolve({ token: "curto" }),
   });
 
@@ -149,14 +145,13 @@ test("rota de convite rejeita token inválido sem iniciar OAuth", async () => {
 test("start do Google ignora conviteToken na query e usa somente o cookie", async () => {
   const tokenQuery = "query_token_valido_1234567890";
   const tokenCookie = "cookie_token_valido_1234567890";
-  const { GET } = await import("../app/api/auth/google/start/route");
 
   await comEnv(oauthHabilitado, async () => {
     const semCookie = new NextRequest(
       `http://localhost:3000/api/auth/google/start?intencao=CONVITE&conviteToken=${tokenQuery}`,
       { headers: { "x-real-ip": "10.20.0.1" } },
     );
-    const respostaSemCookie = await GET(semCookie);
+    const respostaSemCookie = await getGoogleStart(semCookie);
     expect(respostaSemCookie.status).toBe(400);
 
     const comCookie = new NextRequest(
@@ -168,7 +163,7 @@ test("start do Google ignora conviteToken na query e usa somente o cookie", asyn
         },
       },
     );
-    const resposta = await GET(comCookie);
+    const resposta = await getGoogleStart(comCookie);
     expect(resposta.status).toBe(303);
     expect(resposta.headers.get("location")).toContain("accounts.google.com");
     expect(resposta.headers.get("location")).not.toContain(tokenQuery);
