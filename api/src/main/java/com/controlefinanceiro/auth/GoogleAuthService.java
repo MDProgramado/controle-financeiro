@@ -30,17 +30,21 @@ public class GoogleAuthService {
   private final JwtService jwtService;
   private final GoogleTokenValidator tokenValidator;
 
+  private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
   public GoogleAuthService(
       UsuarioRepository usuarioRepository,
       TenantOnboardingService tenantOnboardingService,
       ConviteService conviteService,
       JwtService jwtService,
-      GoogleTokenValidator tokenValidator) {
+      GoogleTokenValidator tokenValidator,
+      org.springframework.security.crypto.password.PasswordEncoder passwordEncoder) {
     this.usuarioRepository = usuarioRepository;
     this.tenantOnboardingService = tenantOnboardingService;
     this.conviteService = conviteService;
     this.jwtService = jwtService;
     this.tokenValidator = tokenValidator;
+    this.passwordEncoder = passwordEncoder;
   }
 
   @Transactional
@@ -77,7 +81,19 @@ public class GoogleAuthService {
     googleSubLivre(dados.googleSub(), usuario);
 
     if (usuario.getGoogleSub() == null) {
+      if (!usuario.isEmailVerificado() && "ADMIN".equals(usuario.getRole())) {
+        // ADMIN com e-mail nunca verificado (ex.: o admin da semente) não é assumido pelo Google:
+        // quem controlasse aquele endereço viraria ADMIN da empresa inteira.
+        throw new CredenciaisInvalidasException();
+      }
       usuario.setGoogleSub(dados.googleSub());
+      if (!usuario.isEmailVerificado()) {
+        // Conta criada com senha sem provar o e-mail: pode ser de outra pessoa que se cadastrou
+        // antes com o e-mail da vítima. O dono verificado (Google) assume; a senha antiga deixa
+        // de valer e qualquer sessão aberta com ela cai.
+        usuario.setSenhaHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+        usuario.setTokenVersion(usuario.getTokenVersion() + 1);
+      }
       usuario.setEmailVerificado(true);
       try {
         usuarioRepository.saveAndFlush(usuario);

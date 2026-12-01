@@ -27,6 +27,21 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
   Optional<Usuario> findByEmpresaIdAndEmail(
       @Param("empresaId") Long empresaId, @Param("email") String email);
 
+  /**
+   * Login: e-mail comparado sem diferença de maiúsculas (contas antigas podem ter sido gravadas com
+   * maiúsculas, antes de o cadastro normalizar). Lista porque, em tese, duas contas podem diferir
+   * só na caixa; quem chama escolhe.
+   */
+  @Query("select u from Usuario u left join fetch u.empresa where lower(u.email) = :email")
+  List<Usuario> findByEmailSemCaixa(@Param("email") String emailMinusculo);
+
+  /** Logout de verdade: invalida todos os JWT emitidos para o usuário. */
+  @org.springframework.data.jpa.repository.Modifying
+  @Query(
+      "update Usuario u set u.tokenVersion = u.tokenVersion + 1 where u.id = :id"
+          + " and u.empresa.id = :empresaId")
+  int revogarTokens(@Param("id") Long id, @Param("empresaId") Long empresaId);
+
   Optional<Usuario> findByGoogleSub(String googleSub);
 
   @Query("select u from Usuario u left join fetch u.empresa where u.empresa.id = :empresaId")

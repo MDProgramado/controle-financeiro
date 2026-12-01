@@ -22,7 +22,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+// O cadastro com senha fica desligado em produção (PR A); aqui ele é ligado para testar o fluxo.
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.MOCK,
+    properties = "auth.registro-com-senha.habilitado=true")
 @AutoConfigureMockMvc
 class AuthPublicoIntegrationTest {
 
@@ -45,6 +48,17 @@ class AuthPublicoIntegrationTest {
                         + "\"email\":\"publico@teste.com\",\"senha\":\"senha123\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").isNotEmpty());
+  }
+
+  @Test
+  void registroComSenhaCurtaRetorna400() throws Exception {
+    mvc.perform(
+            post("/api/auth/registro")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"empresaNome\":\"Curta\",\"nome\":\"Admin\","
+                        + "\"email\":\"curta@teste.com\",\"senha\":\"1234567\"}"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test

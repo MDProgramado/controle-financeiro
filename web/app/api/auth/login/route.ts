@@ -1,15 +1,31 @@
+import { NextRequest } from "next/server";
 import { urlApiServidor } from "@/lib/api-url";
+import { verificarLimite } from "@/lib/rate-limit";
 import { extrairToken } from "@/lib/auth-bff";
 import { setSessionCookie } from "@/lib/session";
 
 const MSG_CREDENCIAIS = "E-mail ou senha inválidos";
 const MSG_CONEXAO = "Não foi possível conectar. Tente novamente em instantes.";
+const MSG_LIMITE = "Muitas tentativas de login. Aguarde alguns minutos e tente novamente.";
+
+/** Tentativas por IP do cliente por minuto (a API só vê o IP do BFF; o freio por IP fica aqui). */
+const LIMITE_MINUTO = 10;
+const JANELA_MS = 60_000;
 
 /**
  * BFF de login (padrão P4 / D-02): o browser nunca vê o JWT — a API devolve o
  * token somente para este route handler, que o grava no cookie httpOnly "sess".
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const limite = verificarLimite(request, "login", LIMITE_MINUTO, JANELA_MS);
+  if (limite.excedeu) {
+    const segundos = Math.max(1, Math.ceil((limite.reiniciaEm - Date.now()) / 1000));
+    return Response.json(
+      { erro: MSG_LIMITE },
+      { status: 429, headers: { "Retry-After": String(segundos) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -39,6 +55,11 @@ export async function POST(request: Request) {
   if (res.status === 401) {
     // anti-enumeração (D-05): mesma mensagem genérica para qualquer falha de credencial
     return Response.json({ erro: MSG_CREDENCIAIS }, { status: 401 });
+  }
+
+  if (res.status === 429) {
+    // Freio por e-mail na API (5 falhas em 15 min): mesma mensagem genérica.
+    return Response.json({ erro: MSG_LIMITE }, { status: 429 });
   }
 
   if (!res.ok) {
