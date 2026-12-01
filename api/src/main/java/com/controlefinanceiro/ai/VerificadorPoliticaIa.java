@@ -35,11 +35,17 @@ public class VerificadorPoliticaIa {
     if (!habilitado) {
       return;
     }
+    iniciarEmSegundoPlano();
+  }
+
+  /** Dispara a verificação numa thread virtual e a devolve ({@code null} se não iniciou). */
+  Thread iniciarEmSegundoPlano() {
     try {
-      Thread.ofVirtual().name("verifica-politica-ia").start(this::verificar);
+      return Thread.ofVirtual().name("verifica-politica-ia").start(this::verificar);
     } catch (RuntimeException e) {
       LOG.warn(
           "Verificação da política de dados da IA não iniciou: {}", e.getClass().getSimpleName());
+      return null;
     }
   }
 

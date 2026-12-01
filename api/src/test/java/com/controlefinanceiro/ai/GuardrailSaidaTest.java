@@ -123,16 +123,31 @@ class GuardrailSaidaTest {
   }
 
   @Test
-  @DisplayName("citação no formato da base é removida quando não há fontes")
-  void citacaoInventadaRemovida() {
-    String texto = "O teto é 100%. [Resolução Inventada — BCB, 2020, art. 1 (99-fake)] Fim.";
-
-    assertThat(guardrail.removerCitacoesSemFonte(texto, List.of()))
+  @DisplayName("citação no formato da base sai sempre do texto (as fontes vão à parte)")
+  void citacaoSaiDoTexto() {
+    // Inventada ou real, a citação sai do texto: as fontes vão à parte e o chat as recolhe.
+    assertThat(
+            guardrail.removerCitacoesDoTexto(
+                "O teto é 100%. [Resolução Inventada — BCB, 2020, art. 1 (99-fake)] Fim."))
         .isEqualTo("O teto é 100%. Fim.");
     assertThat(
-            guardrail.removerCitacoesSemFonte(
-                texto, List.of(new AiResponse.AiCitacao("99-fake", "t", "o", "v", "d"))))
-        .isEqualTo(texto);
+            guardrail.removerCitacoesDoTexto(
+                "Priorize a reserva em ativos de baixo risco [Guia CVM de Planejamento Financeiro"
+                    + " — CVM, 2014-12, 01479] ou amortize dívidas [Dossiê de Frameworks"
+                    + " Financeiros para RAG — Conteúdo original, 2026-11, 00020]. Você já tem"
+                    + " reserva?"))
+        .isEqualTo(
+            "Priorize a reserva em ativos de baixo risco ou amortize dívidas. Você já tem reserva?");
+    // Colchete comum (sem o travessão do formato da base) fica.
+    assertThat(guardrail.removerCitacoesDoTexto("Use a regra [50/30/20] no orçamento."))
+        .isEqualTo("Use a regra [50/30/20] no orçamento.");
+    // Meia-risca também; parágrafos não se juntam; link markdown fica.
+    assertThat(guardrail.removerCitacoesDoTexto("Lista:\n[Guia – CVM, 2014] Texto"))
+        .isEqualTo("Lista:\n Texto");
+    assertThat(guardrail.removerCitacoesDoTexto("Veja [Lei 14.181 — texto](https://x.gov.br)."))
+        .isEqualTo("Veja [Lei 14.181 — texto](https://x.gov.br).");
+    // Sem citação, o texto volta igual (nada de mexer em pontuação).
+    assertThat(guardrail.removerCitacoesDoTexto("Taxa : 2% ok :)")).isEqualTo("Taxa : 2% ok :)");
   }
 
   @Test

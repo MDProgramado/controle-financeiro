@@ -30,11 +30,34 @@ public final class HistoricoIa {
     return converter(
         historico,
         conteudo ->
-            ProtocoloLegado.temLinhaDoProtocolo(conteudo)
-                ? ProtocoloLegado.reconhecer(conteudo)
-                    .flatMap(HistoricoIa::paraRespostaAssistente)
-                    .map(MAPPER::writeValueAsString)
-                : Optional.of(conteudo));
+            (ProtocoloLegado.temLinhaDoProtocolo(conteudo)
+                    ? ProtocoloLegado.reconhecer(conteudo)
+                        .flatMap(HistoricoIa::paraRespostaAssistente)
+                        .map(MAPPER::writeValueAsString)
+                    : Optional.of(conteudo))
+                .map(HistoricoIa::jsonSemCitacoes));
+  }
+
+  /**
+   * Histórico gravado antes da troca ainda traz citações no texto, e o modelo imita o histórico. No
+   * JSON, a limpeza é só no campo {@code texto} (o regex no JSON cru pegaria arrays).
+   */
+  private static String jsonSemCitacoes(String conteudo) {
+    if (!pareceJson(conteudo)) {
+      return GuardrailSaida.semCitacoes(conteudo);
+    }
+    return lerJson(conteudo)
+        .filter(r -> !GuardrailSaida.semCitacoes(r.texto()).equals(r.texto()))
+        .map(
+            r ->
+                MAPPER.writeValueAsString(
+                    new RespostaAssistente(
+                        r.intent(),
+                        GuardrailSaida.semCitacoes(r.texto()),
+                        r.propostas(),
+                        r.opcoes(),
+                        r.contas())))
+        .orElse(conteudo);
   }
 
   /** Para o motor legado: respostas em JSON de RespostaAssistente viram linhas do protocolo. */
@@ -42,9 +65,10 @@ public final class HistoricoIa {
     return converter(
         historico,
         conteudo ->
-            pareceJson(conteudo)
-                ? lerJson(conteudo).flatMap(HistoricoIa::paraLinhas)
-                : Optional.of(conteudo));
+            (pareceJson(conteudo)
+                    ? lerJson(conteudo).flatMap(HistoricoIa::paraLinhas)
+                    : Optional.of(conteudo))
+                .map(GuardrailSaida::semCitacoes));
   }
 
   private static List<AiMessage> converter(
