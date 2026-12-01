@@ -96,8 +96,8 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
 
   /**
    * Para o lembrete: [quantidade, soma] das contas não pagas do usuário com vencimento em {@code
-   * [de, ate]}. A fatura do cartão conta como uma (cada compra é uma linha com o mesmo faturaId).
-   * Uma linha sempre (quantidade 0 e soma 0 sem contas).
+   * [de, ate]} (vencidas recentes e as que vão vencer). A fatura do cartão conta como uma (cada
+   * compra é uma linha com o mesmo faturaId). Uma linha sempre (quantidade 0 e soma 0 sem contas).
    */
   @Query(
       "select coalesce(sum(case when c.faturaId is null then 1 else 0 end), 0)"
@@ -105,7 +105,7 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
           + " coalesce(sum(c.valor), 0) from ContaAPagar c"
           + " where c.empresa.id = :empresaId and c.usuario.id = :usuarioId and c.pago = false"
           + " and c.vencimento >= :de and c.vencimento <= :ate")
-  List<Object[]> resumoAVencer(
+  List<Object[]> resumoEmAberto(
       @Param("empresaId") Long empresaId,
       @Param("usuarioId") Long usuarioId,
       @Param("de") LocalDate de,

@@ -38,6 +38,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "whatsapp.template-lembrete=lembrete_contas",
       "contas.lembrete.na-inicializacao=false",
       "contas.lembrete.dias-antes=3",
+      "contas.lembrete.dias-vencidas=30",
       "contas.recorrentes.na-inicializacao=false"
     })
 class LembreteVencimentoIntegrationTest {
@@ -93,7 +94,8 @@ class LembreteVencimentoIntegrationTest {
     conta(usuarioId, "Aluguel", "1500.00", HOJE.plusDays(2), false);
     conta(usuarioId, "Internet", "99.90", HOJE.plusDays(3), false);
     conta(usuarioId, "IPTU", "400.00", HOJE.plusDays(4), false); // fora da janela de 3 dias
-    conta(usuarioId, "Luz", "180.50", HOJE.minusDays(1), false); // vencida: não é "a vencer"
+    conta(usuarioId, "Luz", "180.50", HOJE.minusDays(1), false); // vencida recente: entra
+    conta(usuarioId, "Esquecida", "50.00", HOJE.minusDays(31), false); // vencida há > 30 dias: não
     conta(usuarioId, "Condomínio", "600.00", HOJE, true); // paga
     conta(outroUsuarioId, "Do outro", "999.00", HOJE.plusDays(1), false);
   }
@@ -120,7 +122,7 @@ class LembreteVencimentoIntegrationTest {
     assertThat(segunda.enviados()).isZero();
     assertThat(segunda.jaEnviadosHoje()).isEqualTo(1);
     verify(envioService, times(1))
-        .enviarTemplate(NUMERO, "lembrete_contas", List.of("2", "R$ 1.599,90", "13/03/2031"));
+        .enviarTemplate(NUMERO, "lembrete_contas", List.of("3", "R$ 1.780,40", "13/03/2031"));
     // O outro usuário não ligou o lembrete.
     verify(envioService, never()).enviarTemplate(eq(NUMERO_OUTRO), anyString(), anyList());
     assertThat(reservas()).isEqualTo(1);
@@ -174,10 +176,10 @@ class LembreteVencimentoIntegrationTest {
 
     assertThat(service.enviar(HOJE).enviados()).isEqualTo(1);
 
-    // Aluguel + Internet + 1 fatura = 3; total 1.599,90 + 30,00.
+    // Luz (vencida) + Aluguel + Internet + 1 fatura = 4; total 1.780,40 + 30,00.
     verify(envioService, times(1))
         .enviarTemplate(
-            anyString(), eq("lembrete_contas"), eq(List.of("3", "R$ 1.629,90", "13/03/2031")));
+            anyString(), eq("lembrete_contas"), eq(List.of("4", "R$ 1.810,40", "13/03/2031")));
   }
 
   @Test
@@ -274,7 +276,21 @@ class LembreteVencimentoIntegrationTest {
   }
 
   @Test
-  @DisplayName("sem conta a vencer na janela não envia nem reserva o dia")
+  @DisplayName("só contas vencidas também geram lembrete; vencida há mais de 30 dias não")
+  void soVencidas() {
+    // Daqui a 10 dias, Aluguel/Internet/Luz já venceram (dentro dos 30 dias) e IPTU também.
+    LocalDate depois = HOJE.plusDays(10);
+
+    assertThat(service.enviar(depois).enviados()).isEqualTo(1);
+
+    // Luz 180,50 + Aluguel 1.500,00 + Internet 99,90 + IPTU 400,00; "Esquecida" (41 dias) fica
+    // fora.
+    verify(envioService)
+        .enviarTemplate(NUMERO, "lembrete_contas", List.of("4", "R$ 2.180,40", "23/03/2031"));
+  }
+
+  @Test
+  @DisplayName("sem conta em aberto na janela não envia nem reserva o dia")
   void semContas() {
     LembreteVencimentoService.Execucao r = service.enviar(HOJE.plusYears(1));
 
@@ -288,7 +304,7 @@ class LembreteVencimentoIntegrationTest {
   void desligado() {
     LembreteVencimentoService semTemplate =
         new LembreteVencimentoService(
-            telefoneRepository, contaRepository, envioService, jdbc, transacao, " ", 3);
+            telefoneRepository, contaRepository, envioService, jdbc, transacao, " ", 3, 30);
     assertThat(semTemplate.enviar(HOJE).enviados()).isZero();
 
     when(envioService.isConfigurado()).thenReturn(false);
