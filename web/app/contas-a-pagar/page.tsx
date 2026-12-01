@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft, Receipt } from "lucide-react";
 import { getMe } from "@/lib/api";
 import { urlApiServidor } from "@/lib/api-url";
 import { API_TIMEOUT_MS } from "@/lib/bff-helpers";
@@ -11,6 +13,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Header } from "@/components/header";
 import { SkipLink } from "@/components/SkipLink";
+import { KitBoot } from "@/components/KitBoot";
 import { ContasAPagarClient, type ContaAPagarItem } from "@/components/ContasAPagarClient";
 
 type ParamsBusca = Record<string, string | string[] | undefined>;
@@ -136,12 +139,52 @@ export default async function ContasAPagarPage({
               className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
             >
               <div className="mx-auto flex w-full max-w-7xl flex-col gap-7 lg:gap-[2.618rem]">
-                <h1 className="text-lg font-semibold text-foreground mb-6">
-                  Contas a Pagar
-                </h1>
-                <p className="text-sm text-muted-foreground mb-6">
-                  Compromissos futuros, boletos e faturas importadas
-                </p>
+                {/* Cabeçalho no mesmo padrão das outras páginas (ex.: Lançamentos) */}
+                <section
+                  className="hero relative overflow-hidden rounded-2xl border border-border/70 bg-card p-5 sm:p-[1.618rem]"
+                  data-enter
+                  data-screen="free"
+                  aria-labelledby="hero-contas-h"
+                >
+                  {/* Brilho sutil da paleta no canto superior direito */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-primary/15 blur-3xl"
+                  />
+
+                  <div className="flex w-full flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0 flex-1 max-w-2xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href="/"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                          <span>Visão geral</span>
+                        </Link>
+
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/40 px-3 py-1 text-xs font-medium text-muted-foreground">
+                          <Receipt className="h-3 w-3 text-primary" />
+                          <span>Boletos, faturas e contas fixas</span>
+                        </span>
+                      </div>
+
+                      {/* Razão tipográfica 1.618rem (título) : 0.9375rem (subtítulo) */}
+                      <h1
+                        id="hero-contas-h"
+                        className="text-[1.618rem] font-semibold leading-tight tracking-tight text-foreground"
+                      >
+                        Contas a Pagar
+                      </h1>
+
+                      <p className="max-w-[55ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+                        Compromissos futuros, boletos e faturas importadas. Dê
+                        baixa quando pagar e acompanhe o que vence nos próximos
+                        dias.
+                      </p>
+                    </div>
+                  </div>
+                </section>
 
                 <Suspense
                   fallback={
@@ -152,6 +195,9 @@ export default async function ContasAPagarPage({
                 >
                   <ListaContasAPagar searchParams={searchParams} />
                 </Suspense>
+
+                {/* motion.js/moments.js só DEPOIS da hidratação deste segmento */}
+                <KitBoot />
               </div>
             </main>
           </div>

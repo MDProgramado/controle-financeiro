@@ -83,7 +83,7 @@ export function LembreteWhatsapp() {
           </h2>
           <p id="descricao-lembrete-whatsapp" className="text-xs text-muted-foreground">
             {preferencia.disponivel
-              ? `Todo dia às 9h, se houver contas vencendo nos próximos dias, avisamos no ${preferencia.telefone ?? "seu número"}.`
+              ? `Todo dia às 9h, se houver contas vencidas ou vencendo nos próximos dias, avisamos no ${preferencia.telefone ?? "seu número"}.`
               : "Vincule e verifique um número de WhatsApp para receber lembretes de vencimento."}
           </p>
         </div>

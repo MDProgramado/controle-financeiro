@@ -15,8 +15,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Lembrete diário, pelo WhatsApp, das contas a pagar que vencem de hoje até {@code
- * contas.lembrete.dias-antes} dias.
+ * Lembrete diário, pelo WhatsApp, das contas a pagar em aberto: as vencidas há até {@code
+ * contas.lembrete.dias-vencidas} dias (padrão 30) e as que vencem de hoje até {@code
+ * contas.lembrete.dias-antes} dias (padrão 3). O limite das vencidas evita que uma conta esquecida
+ * (por exemplo, paga fora do app e não baixada) gere lembrete todo dia para sempre.
  *
  * <ul>
  *   <li>Só para quem ligou o opt-in no telefone ({@code usuario_telefone.lembrete_vencimento}).
@@ -51,6 +53,7 @@ public class LembreteVencimentoService {
   private final TransactionTemplate transacao;
   private final String template;
   private final int diasAntes;
+  private final int diasVencidas;
 
   public LembreteVencimentoService(
       UsuarioTelefoneRepository telefoneRepository,
@@ -59,7 +62,8 @@ public class LembreteVencimentoService {
       JdbcTemplate jdbc,
       TransactionTemplate transacao,
       @Value("${whatsapp.template-lembrete:}") String template,
-      @Value("${contas.lembrete.dias-antes:3}") int diasAntes) {
+      @Value("${contas.lembrete.dias-antes:3}") int diasAntes,
+      @Value("${contas.lembrete.dias-vencidas:30}") int diasVencidas) {
     this.telefoneRepository = telefoneRepository;
     this.contaRepository = contaRepository;
     this.envioService = envioService;
@@ -67,6 +71,7 @@ public class LembreteVencimentoService {
     this.transacao = transacao;
     this.template = template == null ? "" : template.trim();
     this.diasAntes = Math.max(0, diasAntes);
+    this.diasVencidas = Math.max(0, diasVencidas);
   }
 
   /** Resultado de uma execução (para log e testes). */
@@ -133,11 +138,12 @@ public class LembreteVencimentoService {
   private Resultado enviarPara(UsuarioTelefone telefone, LocalDate hoje) {
     Long empresaId = telefone.getEmpresa().getId();
     Long usuarioId = telefone.getUsuario().getId();
+    LocalDate de = hoje.minusDays(diasVencidas);
     LocalDate ate = hoje.plusDays(diasAntes);
 
     Object[] resumo =
         transacao
-            .execute(s -> contaRepository.resumoAVencer(empresaId, usuarioId, hoje, ate))
+            .execute(s -> contaRepository.resumoEmAberto(empresaId, usuarioId, de, ate))
             .get(0);
     long quantidade = ((Number) resumo[0]).longValue();
     if (quantidade == 0) {

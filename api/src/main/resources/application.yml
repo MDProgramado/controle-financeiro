@@ -198,12 +198,14 @@ contas:
     cron: ${CONTAS_RECORRENTES_CRON:0 0 6 * * *}
     na-inicializacao: ${CONTAS_RECORRENTES_NA_INICIALIZACAO:true}
   # Lembrete de vencimento pelo WhatsApp (opt-in por telefone): 09:00 de São Paulo e ao subir (só
-  # entre 09:00 e 20:00). Contas não pagas que vencem de hoje até hoje + dias-antes (inclusive).
+  # entre 09:00 e 20:00). Contas não pagas vencidas há até dias-vencidas e as que vencem
+  # de hoje até hoje + dias-antes (inclusive).
   # Máximo 1 por usuário/dia.
   lembrete:
     cron: ${CONTAS_LEMBRETE_CRON:0 0 9 * * *}
     na-inicializacao: ${CONTAS_LEMBRETE_NA_INICIALIZACAO:true}
     dias-antes: ${CONTAS_LEMBRETE_DIAS_ANTES:3}
+    dias-vencidas: ${CONTAS_LEMBRETE_DIAS_VENCIDAS:30}
 
 # WhatsApp (Meta Cloud API). Segredos somente via env var; ausência de token/secret
 # desliga o envio e faz o webhook responder 503 (nunca aceita requisição sem validação).
