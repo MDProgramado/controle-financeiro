@@ -21,6 +21,12 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Link de convite: quem foi convidado ainda não tem sessão. A rota valida o token, grava o
+  // cookie do convite e segue para o Google; mandar para /login perdia o convite.
+  if (pathname.startsWith("/convite/")) {
+    return NextResponse.next();
+  }
+
   // Rota protegida sem cookie → /login (a validação real do JWT continua na API)
   if (!temSessao) {
     return NextResponse.redirect(new URL("/login", request.url));

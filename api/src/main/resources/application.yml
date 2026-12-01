@@ -193,6 +193,12 @@ ai:
 
 # Contas fixas (recorrentes): job diário gera a conta a pagar de cada competência com 10 dias de
 # antecedência do vencimento (e também ao subir, porque a instância pode hibernar). Idempotente.
+# Cadastro e aceite de convite com SENHA (sem confirmar o e-mail): desligados por padrão. A web usa
+# só o Google; aberto, permitia criar conta com o e-mail de outra pessoa (pré-sequestro de conta).
+auth:
+  registro-com-senha:
+    habilitado: ${AUTH_REGISTRO_COM_SENHA:false}
+
 contas:
   recorrentes:
     cron: ${CONTAS_RECORRENTES_CRON:0 0 6 * * *}

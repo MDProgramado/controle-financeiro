@@ -32,7 +32,8 @@ class AuthControllerHttpStatusTest {
             mock(AuthService.class),
             mock(TenantOnboardingService.class),
             mock(ConviteService.class),
-            googleAuthService);
+            googleAuthService,
+            false);
     mvc =
         MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new ProblemDetailExceptionHandler())

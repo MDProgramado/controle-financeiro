@@ -19,6 +19,7 @@ import {
 } from "@/lib/ai/chat-service"
 import type {
   ChatMessage,
+  Citacao,
   PropostaLancamento,
 } from "@/lib/ai/types"
 import {
@@ -68,6 +69,38 @@ function encontrarCategoriaId(
   const alvo = normalizarTexto(nome)
   const achada = categorias.find((c) => normalizarTexto(c.nome) === alvo)
   return achada ? String(achada.id) : null
+}
+
+/**
+ * Fontes da resposta, recolhidas: o texto fica limpo e quem quiser abre "Fontes (n)". Uma linha
+ * por fonte (sem repetir o mesmo documento), sem o número do trecho nem o id interno.
+ */
+function FontesRecolhidas({ citacoes }: { citacoes: Citacao[] }) {
+  const vistas = new Set<string>()
+  const unicas = citacoes.filter((c) => {
+    if (vistas.has(c.sourceId)) return false
+    vistas.add(c.sourceId)
+    return true
+  })
+  return (
+    <details className="group mt-3 border-t border-border/60 pt-2 text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+        <span aria-hidden="true" className="mr-1 inline-block transition-transform group-open:rotate-90">
+          ▸
+        </span>
+        Fontes ({unicas.length})
+      </summary>
+      <ul className="mt-2 space-y-1 pl-4">
+        {unicas.map((citacao) => (
+          <li key={citacao.sourceId} className="list-disc">
+            <span className="text-foreground">{citacao.titulo ?? citacao.sourceId}</span>
+            {citacao.organizacao ? ` — ${citacao.organizacao}` : ""}
+            {citacao.vigencia ? `, ${citacao.vigencia}` : ""}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
 }
 
 export function ChatPanel({
@@ -394,19 +427,7 @@ export function ChatPanel({
                       </div>
                     )}
                     {m.citacoes && m.citacoes.length > 0 && (
-                      <div className="mt-3 space-y-1 border-t border-border/60 pt-2 text-xs text-muted-foreground">
-                        {m.citacoes.map((citacao, indice) => (
-                          <div key={`${citacao.sourceId}-${indice}`}>
-                            <span className="font-medium text-foreground">
-                              {citacao.titulo ?? citacao.sourceId}
-                            </span>
-                            {citacao.organizacao ? ` — ${citacao.organizacao}` : ""}
-                            {citacao.vigencia ? `, ${citacao.vigencia}` : ""}
-                            {citacao.dispositivo ? `, ${citacao.dispositivo}` : ""}
-                            {` (${citacao.sourceId})`}
-                          </div>
-                        ))}
-                      </div>
+                      <FontesRecolhidas citacoes={m.citacoes} />
                     )}
                     {m.opcoes && m.opcoes.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2">

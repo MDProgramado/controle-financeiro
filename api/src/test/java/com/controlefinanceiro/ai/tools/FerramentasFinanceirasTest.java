@@ -111,7 +111,7 @@ class FerramentasFinanceirasTest {
     com.controlefinanceiro.ai.UsoIa uso =
         new com.controlefinanceiro.ai.UsoIa(
             "embedding", "m/emb", 8, 0, new java.math.BigDecimal("0.0000016"), 1);
-    when(ragSearchService.buscarComUso("teto de juros", 3))
+    when(ragSearchService.buscarComUso("teto de juros", 6))
         .thenReturn(
             new com.controlefinanceiro.ai.rag.RagSearchService.ResultadoBusca(
                 List.of(
@@ -133,6 +133,69 @@ class FerramentasFinanceirasTest {
     assertThat(resultado.conteudo()).contains("art. 2-C");
     // Item 4: o uso do embedding da busca segue para a lista de usos da mensagem.
     assertThat(resultado.usos()).containsExactly(uso);
+  }
+
+  @Test
+  @DisplayName(
+      "fontes para o usuário: uma por documento, sem síntese interna nem paper, no máximo 3;"
+          + " o modelo recebe todos os trechos")
+  void fontesSemRepeticaoNemMaterialInterno() {
+    java.util.function.BiFunction<String, String, com.controlefinanceiro.ai.rag.RagTrecho> t =
+        (chunk, tipo) ->
+            new com.controlefinanceiro.ai.rag.RagTrecho(
+                chunk, "Título " + chunk, "Org", "2024", "1", "texto " + chunk, tipo);
+    when(ragSearchService.buscarComUso("reserva", 10))
+        .thenReturn(
+            new RagSearchService.ResultadoBusca(
+                List.of(
+                    t.apply("06-cvm-guia::01479", "educacional"),
+                    t.apply("06-cvm-guia::01480", "educacional"), // mesmo documento
+                    t.apply("00-dossie::00020", "sintese"), // material interno
+                    t.apply("11a-paper-naacl::00001", "paper"), // paper sobre RAG
+                    t.apply("05-cvm-top-planejamento::00932", "educacional"),
+                    t.apply("01-bcb-caderno::00178", "educacional"),
+                    t.apply("03-cdc::00010", "normativo")), // passaria do limite de 3
+                List.of()));
+
+    ResultadoFerramenta resultado =
+        ferramentas.consultarBaseConhecimento(
+            MAPPER.createObjectNode().put("query", "reserva").put("topK", 8), contexto);
+
+    assertThat(resultado.citacoes())
+        .extracting(com.controlefinanceiro.ai.AiResponse.AiCitacao::sourceId)
+        .containsExactly("06-cvm-guia", "05-cvm-top-planejamento", "01-bcb-caderno");
+    // O modelo continua recebendo tudo para responder (inclusive a síntese interna).
+    assertThat(resultado.conteudo()).contains("00-dossie::00020").contains("03-cdc::00010");
+  }
+
+  @Test
+  @DisplayName(
+      "só material interno entre os trechos do modelo: cita a fonte pública dos extras, que não"
+          + " vão ao modelo")
+  void fontePublicaDosExtras() {
+    java.util.function.BiFunction<String, String, com.controlefinanceiro.ai.rag.RagTrecho> t =
+        (chunk, tipo) ->
+            new com.controlefinanceiro.ai.rag.RagTrecho(
+                chunk, "Título " + chunk, "Org", "2024", "1", "texto " + chunk, tipo);
+    when(ragSearchService.buscarComUso("rotativo", 5))
+        .thenReturn(
+            new RagSearchService.ResultadoBusca(
+                List.of(
+                    t.apply("00-dossie::00001", "sintese"),
+                    t.apply("00-dossie::00002", "sintese"),
+                    t.apply("01-bcb-caderno::00050", "educacional")),
+                List.of()));
+
+    ResultadoFerramenta resultado =
+        ferramentas.consultarBaseConhecimento(
+            MAPPER.createObjectNode().put("query", "rotativo").put("topK", 2), contexto);
+
+    assertThat(resultado.citacoes())
+        .extracting(com.controlefinanceiro.ai.AiResponse.AiCitacao::sourceId)
+        .containsExactly("01-bcb-caderno");
+    assertThat(resultado.conteudo())
+        .contains("00-dossie::00002")
+        .doesNotContain("01-bcb-caderno::00050");
   }
 
   @Test
