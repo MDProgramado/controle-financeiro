@@ -200,8 +200,13 @@ public class IaExtracaoService {
             esperaInicialMs,
             conteudo -> ehJsonValido(conteudo));
 
-    AiClient.RespostaCompletar resposta =
-        chamador.chamar(INSTRUCAO_SISTEMA, montarPrompt(texto, categoriasTenant), opcoes);
+    AiClient.RespostaCompletar resposta;
+    try {
+      resposta = chamador.chamar(INSTRUCAO_SISTEMA, montarPrompt(texto, categoriasTenant), opcoes);
+    } catch (com.controlefinanceiro.ai.CascataEsgotadaException e) {
+      usos.addAll(e.usos()); // tentativas já cobradas entram no uso (e no orçamento) do dia
+      throw e;
+    }
     if (resposta.usos() != null) {
       usos.addAll(resposta.usos());
     }

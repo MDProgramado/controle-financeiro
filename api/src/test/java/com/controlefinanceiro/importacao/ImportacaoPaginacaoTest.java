@@ -42,7 +42,8 @@ class ImportacaoPaginacaoTest {
   @Test
   @DisplayName("tamanho é limitado a 100 e página negativa é rejeitada")
   void paginacaoLimitada() {
-    ImportacaoController controller = new ImportacaoController(service);
+    ImportacaoController controller =
+        new ImportacaoController(service, org.mockito.Mockito.mock(LimiteImportacaoService.class));
 
     controller.listar(0, 20);
     controller.listar(3, 500);

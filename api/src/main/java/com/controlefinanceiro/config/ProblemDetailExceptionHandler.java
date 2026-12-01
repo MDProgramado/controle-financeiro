@@ -298,10 +298,10 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
   }
 
-  /** Força bruta no login → 429, mensagem genérica (não diz se o e-mail existe). */
-  @ExceptionHandler(com.controlefinanceiro.common.MuitasTentativasException.class)
-  public ProblemDetail muitasTentativas(
-      com.controlefinanceiro.common.MuitasTentativasException ex) {
+  /** Teto de uso da importação de PDF → 429 com a mensagem para o usuário. */
+  @ExceptionHandler(com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException.class)
+  public ProblemDetail limiteImportacao(
+      com.controlefinanceiro.importacao.LimiteImportacaoExcedidoException ex) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
   }
 

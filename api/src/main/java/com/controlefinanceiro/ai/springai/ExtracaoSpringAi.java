@@ -114,8 +114,8 @@ public class ExtracaoSpringAi implements IaExtracaoService.ChamadorExtracao {
         return resposta;
       }
     }
-    throw new ServicoIaIndisponivelException(
-        "Serviço de IA indisponível no momento. Tente novamente em instantes.");
+    throw new com.controlefinanceiro.ai.CascataEsgotadaException(
+        "Serviço de IA indisponível no momento. Tente novamente em instantes.", usos);
   }
 
   private AiClient.RespostaCompletar tentarEmLista(

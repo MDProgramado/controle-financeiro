@@ -207,6 +207,28 @@ class ImportacaoServiceTest {
     assertThat(resultado.documentos().get(0).mensagem()).contains("vazio");
   }
 
+  @Test
+  @DisplayName("PDF que quebra o PDFBox (o extrator devolve IOException) vira ERRO só dele")
+  void pdfQueQuebraOPdfboxViraErroDoArquivo() throws IOException {
+    when(pdfTextoExtractor.extrair(any()))
+        .thenThrow(new IOException("PDF inválido: IllegalStateException xref"))
+        .thenReturn("extrato pix transferência");
+    when(iaExtracaoService.extrair(anyString(), anyList(), anyString(), any()))
+        .thenReturn(
+            new IaExtracaoService.ResultadoExtracao(
+                List.of(), null, "m", false, List.of(), String.valueOf(EMPRESA_ID)));
+
+    ImportacaoService.ResultadoAnalise resultado =
+        service.analisar(new MultipartFile[] {pdfValido("quebrado.pdf"), pdfValido("ok.pdf")});
+
+    assertThat(resultado.documentos()).hasSize(2);
+    assertThat(resultado.documentos().get(0).status()).isEqualTo("ERRO");
+    assertThat(resultado.documentos().get(0).mensagem())
+        .isEqualTo("Falha ao ler o arquivo.")
+        .doesNotContain("xref");
+    assertThat(resultado.documentos().get(1).status()).isNotEqualTo("ERRO");
+  }
+
   /* ============================ caminho feliz ============================ */
 
   @Test
