@@ -107,6 +107,7 @@ class ImportacaoServiceCategoriaTest {
         new ImportacaoService(
             extrator,
             ia,
+            mock(LimiteImportacaoService.class),
             new MapeadorCategoria(categorias),
             new AnalisadorConsolidado(),
             documentos,

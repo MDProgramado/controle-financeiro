@@ -1,5 +1,6 @@
 package com.controlefinanceiro.importacao;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,7 +49,10 @@ class LimiteImportacaoServiceTest {
   void preparar() {
     uso = mock(AiUsoRepository.class);
     when(uso.custoDoDia(any(), any(), any(), any())).thenReturn(BigDecimal.ZERO);
-    limite = new LimiteImportacaoService(uso, new Relogio(clock), 20, 60, new BigDecimal("0.50"));
+    when(uso.custoGlobalDoDia(any(), any())).thenReturn(BigDecimal.ZERO);
+    limite =
+        new LimiteImportacaoService(
+            uso, new Relogio(clock), 20, 60, new BigDecimal("0.50"), new BigDecimal("5.00"));
   }
 
   @Test
@@ -88,7 +92,29 @@ class LimiteImportacaoServiceTest {
 
     assertThatThrownBy(() -> limite.reservar(1L, 7L, 1))
         .isInstanceOf(LimiteImportacaoExcedidoException.class)
-        .hasMessageContaining("limite diário");
+        .hasMessageContaining("limite diário")
+        .satisfies(
+            e ->
+                assertThat(((LimiteImportacaoExcedidoException) e).retryAfterSegundos())
+                    .isBetween(1L, 86400L));
     assertThatCode(() -> limite.reservar(1L, 8L, 1)).doesNotThrowAnyException();
+  }
+
+  @Test
+  @DisplayName("teto global de custo do dia barra todos os usuários")
+  void orcamentoGlobalDiario() {
+    when(uso.custoGlobalDoDia(eq(LocalDate.of(2031, 3, 10)), eq("extracao")))
+        .thenReturn(new BigDecimal("5.00"));
+
+    assertThatThrownBy(() -> limite.reservar(1L, 7L, 1))
+        .isInstanceOf(LimiteImportacaoExcedidoException.class)
+        .hasMessageContaining("do sistema")
+        .satisfies(
+            e ->
+                assertThat(((LimiteImportacaoExcedidoException) e).retryAfterSegundos())
+                    .isBetween(1L, 86400L));
+    assertThatThrownBy(() -> limite.reservar(1L, 8L, 1))
+        .isInstanceOf(LimiteImportacaoExcedidoException.class)
+        .hasMessageContaining("do sistema");
   }
 }

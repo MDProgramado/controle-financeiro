@@ -28,12 +28,9 @@ public class ImportacaoController {
   private static final int TAMANHO_MAXIMO = 100;
 
   private final ImportacaoService importacaoService;
-  private final LimiteImportacaoService limiteImportacao;
 
-  public ImportacaoController(
-      ImportacaoService importacaoService, LimiteImportacaoService limiteImportacao) {
+  public ImportacaoController(ImportacaoService importacaoService) {
     this.importacaoService = importacaoService;
-    this.limiteImportacao = limiteImportacao;
   }
 
   /**
@@ -49,11 +46,6 @@ public class ImportacaoController {
       @RequestParam("arquivos") MultipartFile[] arquivos) {
     Long empresaId = TenantContext.getEmpresaId();
     Long usuarioId = UsuarioContext.getUsuarioId();
-    // Teto de uso ANTES de ler qualquer PDF (cada arquivo custa chamadas pagas de IA). Lote vazio
-    // ou acima de 10 continua sendo 400 no serviço.
-    if (arquivos != null && arquivos.length > 0 && arquivos.length <= 10) {
-      limiteImportacao.reservar(empresaId, usuarioId, arquivos.length);
-    }
     return ResponseEntity.ok(importacaoService.analisar(empresaId, usuarioId, arquivos));
   }
 

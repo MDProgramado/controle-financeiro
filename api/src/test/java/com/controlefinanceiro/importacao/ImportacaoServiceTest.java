@@ -6,9 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.controlefinanceiro.categoria.CategoriaRepository;
@@ -58,6 +62,7 @@ class ImportacaoServiceTest {
 
   private PdfTextoExtractor pdfTextoExtractor;
   private IaExtracaoService iaExtracaoService;
+  private LimiteImportacaoService limiteImportacao;
   private MapeadorCategoria mapeadorCategoria;
   private ImportacaoDocumentoRepository documentoRepository;
   private ImportacaoItemRepository itemRepository;
@@ -71,6 +76,7 @@ class ImportacaoServiceTest {
   void setup() {
     pdfTextoExtractor = mock(PdfTextoExtractor.class);
     iaExtracaoService = mock(IaExtracaoService.class);
+    limiteImportacao = mock(LimiteImportacaoService.class);
     mapeadorCategoria = mock(MapeadorCategoria.class);
     documentoRepository = mock(ImportacaoDocumentoRepository.class);
     itemRepository = mock(ImportacaoItemRepository.class);
@@ -85,6 +91,7 @@ class ImportacaoServiceTest {
         new ImportacaoService(
             pdfTextoExtractor,
             iaExtracaoService,
+            limiteImportacao,
             mapeadorCategoria,
             new AnalisadorConsolidado(),
             documentoRepository,
@@ -168,6 +175,69 @@ class ImportacaoServiceTest {
   }
 
   @Test
+  @DisplayName("lote vazio é rejeitado antes de reservar qualquer cota")
+  void loteVazioNaoConsomeCota() {
+    assertThatThrownBy(() -> service.analisar(new MultipartFile[0]))
+        .isInstanceOf(ArquivoInvalidoException.class);
+
+    verifyNoInteractions(limiteImportacao);
+  }
+
+  @Test
+  @DisplayName("lote acima de 10 é rejeitado antes de reservar qualquer cota")
+  void loteDemaisArquivosNaoConsomeCota() {
+    MultipartFile[] arquivos = new MultipartFile[11];
+    for (int i = 0; i < arquivos.length; i++) {
+      arquivos[i] = pdfValido("arquivo-" + i + ".pdf");
+    }
+
+    assertThatThrownBy(() -> service.analisar(arquivos))
+        .isInstanceOf(ArquivoInvalidoException.class);
+
+    verifyNoInteractions(limiteImportacao);
+  }
+
+  @Test
+  @DisplayName("limite estourado no primeiro arquivo → 429, sem ler PDF")
+  void limiteNoPrimeiroArquivoLanca429() {
+    doThrow(new LimiteImportacaoExcedidoException("limite diário atingido"))
+        .when(limiteImportacao)
+        .reservarUm(EMPRESA_ID, 7L);
+
+    assertThatThrownBy(() -> service.analisar(new MultipartFile[] {pdfValido("a.pdf")}))
+        .isInstanceOf(LimiteImportacaoExcedidoException.class)
+        .hasMessageContaining("limite diário");
+    verifyNoInteractions(pdfTextoExtractor);
+  }
+
+  @Test
+  @DisplayName("limite estourado no meio do lote → anteriores ANALISADO, restantes ERRO")
+  void limiteNoMeioDoLoteMarcaRestantes() throws IOException {
+    doNothing()
+        .doThrow(new LimiteImportacaoExcedidoException("limite diário atingido"))
+        .when(limiteImportacao)
+        .reservarUm(EMPRESA_ID, 7L);
+    when(pdfTextoExtractor.extrair(any())).thenReturn("extrato pix transferência");
+    when(iaExtracaoService.extrair(anyString(), anyList(), anyString(), any()))
+        .thenReturn(
+            new IaExtracaoService.ResultadoExtracao(
+                List.of(), null, "m1", false, List.of(), String.valueOf(EMPRESA_ID)));
+
+    ImportacaoService.ResultadoAnalise resultado =
+        service.analisar(
+            new MultipartFile[] {
+              pdfValido(" primeiro.pdf"), pdfValido("segundo.pdf"), pdfValido("terceiro.pdf")
+            });
+
+    assertThat(resultado.documentos())
+        .extracting(ImportacaoService.DocumentoAnalise::status)
+        .containsExactly("ANALISADO", "ERRO", "ERRO");
+    assertThat(resultado.documentos().get(1).mensagem()).contains("limite diário");
+    assertThat(resultado.documentos().get(2).mensagem()).contains("limite diário");
+    verify(pdfTextoExtractor, times(1)).extrair(any());
+  }
+
+  @Test
   @DisplayName("arquivo com content-type não-PDF vira status ERRO, sem derrubar o lote")
   void arquivoNaoPdfViraErro() {
     MockMultipartFile texto =
@@ -179,6 +249,7 @@ class ImportacaoServiceTest {
     assertThat(resultado.documentos().get(0).status()).isEqualTo("ERRO");
     assertThat(resultado.documentos().get(0).mensagem()).contains("não é um PDF");
     verify(iaExtracaoService, never()).extrair(anyString(), anyList(), anyString(), any());
+    verify(limiteImportacao).liberar(7L, 1);
   }
 
   @Test
@@ -365,6 +436,7 @@ class ImportacaoServiceTest {
     assertThat(resultado.documentos().get(0).status()).isEqualTo("DUPLICADO");
     verify(iaExtracaoService, never()).extrair(anyString(), anyList(), anyString(), any());
     verify(itemRepository, never()).save(any());
+    verify(limiteImportacao).liberar(7L, 1);
   }
 
   /* ============================ PDF sem texto ============================ */
@@ -382,6 +454,7 @@ class ImportacaoServiceTest {
     assertThat(resultado.documentos().get(0).mensagem()).contains("digitalizado");
     verify(documentoRepository).save(any(ImportacaoDocumento.class));
     verify(iaExtracaoService, never()).extrair(anyString(), anyList(), anyString(), any());
+    verify(limiteImportacao).liberar(7L, 1);
   }
 
   /* ============================ IA indisponível ============================ */
@@ -397,6 +470,7 @@ class ImportacaoServiceTest {
             () -> service.analisar(new MultipartFile[] {pdfValido("a.pdf"), pdfValido("b.pdf")}))
         .isInstanceOf(ServicoIaIndisponivelException.class)
         .hasMessageContaining("indisponível");
+    verify(limiteImportacao, never()).liberar(any(), org.mockito.ArgumentMatchers.anyInt());
   }
 
   @Test
