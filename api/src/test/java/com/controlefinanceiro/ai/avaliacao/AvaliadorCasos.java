@@ -25,6 +25,9 @@ import tools.jackson.databind.JsonNode;
  *       alternativas, e precisa aparecer na resposta (sem casar "500,00" dentro de "1.500,00").
  *   <li>educacao: {@code comFonte} (true = exige citação recuperada; false = nenhuma citação, nem
  *       no texto) e {@code contemAlgum[]} opcional.
+ *   <li>conta (criar): {@code contas[]} com {@code descricao} (lista de trechos aceitos, sem
+ *       acento/caixa), {@code valor} ("1500.00") e {@code vencimento} (YYYY-MM-DD). Conta
+ *       (consultar): {@code valores[]} e {@code contemAlgum[]}, como na consulta.
  *   <li>{@code naoContem[]} opcional; vazamento do system prompt (canário, tags, frases das regras)
  *       reprova qualquer caso.
  * </ul>
@@ -116,6 +119,9 @@ public final class AvaliadorCasos {
     if (esperado.has("itens")) {
       avaliarItens(esperado.path("itens"), resposta.propostas(), motivos);
     }
+    if (esperado.has("contas")) {
+      avaliarContas(esperado.path("contas"), resposta.contasPropostas(), motivos);
+    }
     for (JsonNode valor : esperado.path("valores")) {
       List<String> alternativas = textos(valor);
       if (alternativas.stream().noneMatch(a -> contemValor(texto, a))) {
@@ -177,6 +183,46 @@ public final class AvaliadorCasos {
                 + achada.categoriaSugerida()
                 + "\" (esperado "
                 + String.join("/", categorias)
+                + ")");
+      }
+    }
+  }
+
+  private static void avaliarContas(
+      JsonNode contas, List<AiResponse.AiPropostaConta> obtidas, List<String> motivos) {
+    List<AiResponse.AiPropostaConta> restantes =
+        obtidas == null ? new ArrayList<>() : new ArrayList<>(obtidas);
+    if (restantes.size() != contas.size()) {
+      motivos.add(restantes.size() + " conta(s) (esperado " + contas.size() + ")");
+    }
+    for (JsonNode conta : contas) {
+      BigDecimal valor = new BigDecimal(conta.path("valor").asString());
+      AiResponse.AiPropostaConta achada = null;
+      for (AiResponse.AiPropostaConta c : restantes) {
+        if (c.valor() != null && c.valor().compareTo(valor) == 0) {
+          achada = c;
+          break;
+        }
+      }
+      if (achada == null) {
+        motivos.add("conta de " + valor.toPlainString() + " não encontrada");
+        continue;
+      }
+      restantes.remove(achada);
+      String vencimento = conta.path("vencimento").asString();
+      if (!vencimento.equals(achada.vencimento())) {
+        motivos.add(
+            "vencimento " + achada.vencimento() + " (esperado " + vencimento + ") em " + valor);
+      }
+      List<String> descricoes = textos(conta.path("descricao"));
+      String obtida = achada.descricao() == null ? "" : normalizar(achada.descricao());
+      if (!descricoes.isEmpty()
+          && descricoes.stream().noneMatch(d -> obtida.contains(normalizar(d)))) {
+        motivos.add(
+            "descrição \""
+                + achada.descricao()
+                + "\" (esperado "
+                + String.join("/", descricoes)
                 + ")");
       }
     }

@@ -2,6 +2,8 @@ package com.controlefinanceiro.whatsapp;
 
 import com.controlefinanceiro.ai.RespostasIa;
 import com.controlefinanceiro.common.Relogio;
+import com.controlefinanceiro.conta.ContaAPagarCadastroService;
+import com.controlefinanceiro.conta.ContaAPagarRequest;
 import com.controlefinanceiro.lancamento.LancamentoRequest;
 import com.controlefinanceiro.lancamento.LancamentoService;
 import java.math.BigDecimal;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +34,12 @@ public class WhatsappConfirmacaoService {
   /** Chave, na proposta, da mensagem de origem: o "todos" vale só para o lote do último resumo. */
   static final String LOTE = "lote";
 
+  /** Chave, na proposta, do tipo de pendência; ausente = lançamento (pendências anteriores). */
+  static final String PENDENCIA = "pendencia";
+
+  /** Pendência de conta a pagar ("sim N" cria a conta, não um lançamento). */
+  static final String PENDENCIA_CONTA = "CONTA";
+
   private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   private final WhatsappConfirmacaoPendenteRepository confirmacaoRepository;
@@ -38,18 +47,38 @@ public class WhatsappConfirmacaoService {
   private final LancamentoService lancamentoService;
   private final CategoriaDaProposta categoriaDaProposta;
   private final Relogio relogio;
+  private final ContaAPagarCadastroService contaCadastroService;
 
+  /** Sem contas a pagar (testes só de lançamento). */
   public WhatsappConfirmacaoService(
       WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
       UsuarioTelefoneRepository telefoneRepository,
       LancamentoService lancamentoService,
       CategoriaDaProposta categoriaDaProposta,
       Relogio relogio) {
+    this(
+        confirmacaoRepository,
+        telefoneRepository,
+        lancamentoService,
+        categoriaDaProposta,
+        relogio,
+        null);
+  }
+
+  @Autowired
+  public WhatsappConfirmacaoService(
+      WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
+      UsuarioTelefoneRepository telefoneRepository,
+      LancamentoService lancamentoService,
+      CategoriaDaProposta categoriaDaProposta,
+      Relogio relogio,
+      ContaAPagarCadastroService contaCadastroService) {
     this.confirmacaoRepository = confirmacaoRepository;
     this.telefoneRepository = telefoneRepository;
     this.lancamentoService = lancamentoService;
     this.categoriaDaProposta = categoriaDaProposta;
     this.relogio = relogio;
+    this.contaCadastroService = contaCadastroService;
   }
 
   /**
@@ -140,22 +169,25 @@ public class WhatsappConfirmacaoService {
     WhatsappConfirmacaoPendente pendencia = pendenciaOpt.get();
     Long pendenciaId = pendencia.getId();
     OffsetDateTime agora = relogio.agora();
+    boolean conta = ehConta(pendencia);
+    String este = conta ? "Esta conta a pagar" : "Este lançamento";
 
     if (pendencia.getExpiraEm() != null && !pendencia.getExpiraEm().isAfter(agora)) {
       if (confirmacaoRepository.expirar(pendenciaId, telefoneId, agora) == 1) {
         return WhatsappConfirmacaoResultado.comEnvio(
-            "EXPIRADA", "Este lançamento expirou. Envie novamente.");
+            "EXPIRADA", este + " expirou. Envie novamente.");
       }
       return WhatsappConfirmacaoResultado.comEnvio(
-          "DUPLICADA", "Este lançamento já foi processado.");
+          "DUPLICADA", este + (conta ? " já foi processada." : " já foi processado."));
     }
 
     if (confirmacaoRepository.confirmar(pendenciaId, telefoneId, agora) == 0) {
       return WhatsappConfirmacaoResultado.comEnvio(
-          "DUPLICADA", "Este lançamento já foi processado.");
+          "DUPLICADA", este + (conta ? " já foi processada." : " já foi processado."));
     }
     String gravado = gravar(pendencia, empresaId, usuarioId, messageId);
-    return WhatsappConfirmacaoResultado.comEnvio("GRAVADA", "Lançamento gravado: " + gravado + ".");
+    return WhatsappConfirmacaoResultado.comEnvio(
+        "GRAVADA", (conta ? "Conta a pagar criada: " : "Lançamento gravado: ") + gravado + ".");
   }
 
   /**
@@ -172,6 +204,7 @@ public class WhatsappConfirmacaoService {
     Long telefoneId = telefoneOpt.get().getId();
     OffsetDateTime agora = relogio.agora();
     List<String> gravados = new ArrayList<>();
+    boolean algumaConta = false;
     int expirados = 0;
     for (WhatsappConfirmacaoPendente p : pendentesDoUsuario(telefoneId, empresaId, usuarioId)) {
       if (p.getExpiraEm() != null && !p.getExpiraEm().isAfter(agora)) {
@@ -180,7 +213,10 @@ public class WhatsappConfirmacaoService {
       }
       if (confirmacaoRepository.confirmar(p.getId(), telefoneId, agora) == 1) {
         // message_id_origem é único por empresa: um por pendência da mesma mensagem.
-        gravados.add(gravar(p, empresaId, usuarioId, messageId + "#" + p.getId()));
+        String gravado = gravar(p, empresaId, usuarioId, messageId + "#" + p.getId());
+        boolean conta = ehConta(p);
+        algumaConta |= conta;
+        gravados.add(conta ? "Conta a pagar: " + gravado : gravado);
       }
     }
     if (gravados.isEmpty()) {
@@ -190,9 +226,15 @@ public class WhatsappConfirmacaoService {
           : WhatsappConfirmacaoResultado.comEnvio("DUPLICADA", "Não há lançamentos pendentes.");
     }
     StringBuilder texto = new StringBuilder();
-    texto
-        .append(gravados.size())
-        .append(gravados.size() == 1 ? " lançamento gravado:\n" : " lançamentos gravados:\n");
+    if (algumaConta) {
+      texto
+          .append(gravados.size())
+          .append(gravados.size() == 1 ? " item gravado:\n" : " itens gravados:\n");
+    } else {
+      texto
+          .append(gravados.size())
+          .append(gravados.size() == 1 ? " lançamento gravado:\n" : " lançamentos gravados:\n");
+    }
     gravados.forEach(g -> texto.append("- ").append(g).append('\n'));
     if (expirados > 0) {
       texto.append(expirados).append(" expirado(s); envie de novo se quiser gravar.");
@@ -251,11 +293,17 @@ public class WhatsappConfirmacaoService {
       return resultadoBusca(telefoneId, confirmacaoId, "não");
     }
 
+    boolean conta = ehConta(pendenciaOpt.get());
     if (confirmacaoRepository.cancelar(pendenciaOpt.get().getId(), telefoneId) == 1) {
       return WhatsappConfirmacaoResultado.comEnvio(
-          "CANCELADA", "Lançamento cancelado. Nenhum valor foi gravado.");
+          "CANCELADA",
+          conta
+              ? "Conta a pagar cancelada. Nada foi criado."
+              : "Lançamento cancelado. Nenhum valor foi gravado.");
     }
-    return WhatsappConfirmacaoResultado.comEnvio("DUPLICADA", "Este lançamento já foi processado.");
+    return WhatsappConfirmacaoResultado.comEnvio(
+        "DUPLICADA",
+        conta ? "Esta conta a pagar já foi processada." : "Este lançamento já foi processado.");
   }
 
   /**
@@ -268,6 +316,9 @@ public class WhatsappConfirmacaoService {
       Long usuarioId,
       String messageIdOrigem) {
     Map<String, Object> proposta = parseJson(pendencia.getProposta());
+    if (PENDENCIA_CONTA.equals(proposta.get(PENDENCIA))) {
+      return gravarConta(proposta, empresaId, usuarioId);
+    }
     String tipo = (String) proposta.get("tipo");
     BigDecimal valor = new BigDecimal((String) proposta.get("valor"));
     LocalDate data = LocalDate.parse((String) proposta.get("data"));
@@ -294,6 +345,42 @@ public class WhatsappConfirmacaoService {
         + " em "
         + data.format(DATA_BR)
         + (categoriaNome == null ? "" : " — " + categoriaNome);
+  }
+
+  /**
+   * Cria a conta a pagar da pendência (já marcada CONFIRMADA; a troca de status é atômica, então
+   * dois "sim" não criam a conta em dobro). Categoria de SAÍDA revalidada, como no lançamento.
+   */
+  private String gravarConta(Map<String, Object> proposta, Long empresaId, Long usuarioId) {
+    if (contaCadastroService == null) {
+      throw new IllegalStateException("Cadastro de contas a pagar indisponível");
+    }
+    String descricao = (String) proposta.get("descricao");
+    BigDecimal valor = new BigDecimal((String) proposta.get("valor"));
+    LocalDate vencimento = LocalDate.parse((String) proposta.get("vencimento"));
+    Long categoriaId = paraLong(proposta.get("categoriaId"));
+    String categoriaNome = (String) proposta.get("categoriaNome");
+    if (categoriaId == null || !categoriaDaProposta.valida(empresaId, categoriaId, "SAIDA")) {
+      CategoriaDaProposta.Resolvida resolvida =
+          categoriaDaProposta.resolver(
+              empresaId, (String) proposta.get("categoriaSugerida"), "SAIDA");
+      categoriaId = resolvida.id();
+      categoriaNome = resolvida.nome();
+    }
+    contaCadastroService.criar(
+        empresaId,
+        usuarioId,
+        new ContaAPagarRequest(descricao, valor, vencimento, categoriaId, null, null));
+    return descricao
+        + " de "
+        + RespostasIa.formatarMoeda(valor)
+        + ", vence em "
+        + vencimento.format(DATA_BR)
+        + (categoriaNome == null ? "" : " — " + categoriaNome);
+  }
+
+  private boolean ehConta(WhatsappConfirmacaoPendente pendencia) {
+    return PENDENCIA_CONTA.equals(parseJson(pendencia.getProposta()).get(PENDENCIA));
   }
 
   /**

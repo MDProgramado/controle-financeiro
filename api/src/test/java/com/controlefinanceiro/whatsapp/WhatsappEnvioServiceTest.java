@@ -97,6 +97,64 @@ class WhatsappEnvioServiceTest {
   }
 
   @Test
+  @DisplayName(
+      "template do lembrete: corpo pt_BR com parâmetros na ordem; 2xx aceito, 4xx recusado, 5xx incerto")
+  void templateDoLembrete() {
+    assertThat(
+            envio.enviarTemplate(
+                "+5571999888777", "lembrete_contas", List.of("2", "R$ 1.599,90", "13/03/2031")))
+        .isEqualTo(WhatsappEnvioService.ResultadoEnvio.ACEITO);
+    JsonNode template = enviados.get(0).get("template");
+    assertThat(enviados.get(0).get("to").asString()).isEqualTo("5571999888777");
+    assertThat(template.get("name").asString()).isEqualTo("lembrete_contas");
+    assertThat(template.get("language").get("code").asString()).isEqualTo("pt_BR");
+    assertThat(template.get("components").get(0).get("parameters"))
+        .extracting(p -> p.get("text").asString())
+        .containsExactly("2", "R$ 1.599,90", "13/03/2031");
+
+    statusDaMeta = 400;
+    assertThat(envio.enviarTemplate("5571999888777", "x", List.of("1")))
+        .isEqualTo(WhatsappEnvioService.ResultadoEnvio.RECUSADO);
+    statusDaMeta = 503;
+    assertThat(envio.enviarTemplate("5571999888777", "x", List.of("1")))
+        .isEqualTo(WhatsappEnvioService.ResultadoEnvio.INCERTO);
+  }
+
+  @Test
+  @DisplayName("template com timeout de leitura: INCERTO (a Meta pode ter aceitado)")
+  void templateComTimeoutEIncerto() throws IOException {
+    HttpServer lento = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    lento.createContext(
+        "/",
+        troca -> {
+          try {
+            Thread.sleep(2_000);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+          troca.close();
+        });
+    lento.start();
+    try {
+      WhatsappEnvioService comTimeoutCurto =
+          new WhatsappEnvioService(
+              mensagens,
+              RestClient.builder(),
+              "http://127.0.0.1:" + lento.getAddress().getPort(),
+              "123456",
+              "token-de-teste",
+              "codigo_verificacao_gastos",
+              500,
+              300);
+
+      assertThat(comTimeoutCurto.enviarTemplate("5571999888777", "x", List.of("1")))
+          .isEqualTo(WhatsappEnvioService.ResultadoEnvio.INCERTO);
+    } finally {
+      lento.stop(0);
+    }
+  }
+
+  @Test
   @DisplayName("texto vazio não é enviado (a Meta recusa corpo vazio)")
   void textoVazioNaoEnvia() {
     envio.enviarTexto("5571999888777", "   ", null);

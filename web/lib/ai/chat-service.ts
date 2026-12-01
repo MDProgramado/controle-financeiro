@@ -91,6 +91,34 @@ function mapearResposta(resposta: AiChatResponse): ChatResponse {
         propostas: lista.map(mapear),
       };
     }
+    case "conta_a_pagar": {
+      const contas = (resposta.contasPropostas ?? []).filter(
+        (c) =>
+          c &&
+          typeof c.descricao === "string" &&
+          c.descricao.trim() !== "" &&
+          Number(c.valor) > 0 &&
+          /^\d{4}-\d{2}-\d{2}$/.test(c.vencimento),
+      );
+      if (contas.length === 0) {
+        return {
+          intent: "esclarecimento",
+          resposta: "Não consegui entender a conta. Informe a descrição, o valor e o vencimento.",
+          opcoes: ["Tentar novamente"],
+        };
+      }
+      return {
+        intent: "conta_a_pagar",
+        resposta: resposta.resposta,
+        contasPropostas: contas.map((c) => ({
+          descricao: c.descricao.trim(),
+          valor: Number(c.valor),
+          vencimento: c.vencimento,
+          categoriaSugerida: c.categoriaSugerida ?? null,
+        })),
+        citacoes: resposta.citacoes,
+      };
+    }
     case "consulta": {
       return {
         intent: "consulta",
@@ -112,6 +140,42 @@ function mapearResposta(resposta: AiChatResponse): ChatResponse {
         citacoes: resposta.citacoes,
       };
   }
+}
+
+/**
+ * Cria UMA conta a pagar proposta pela IA (POST /api/contas-a-pagar via BFF). O tenant vem do
+ * token; a categoria é a escolhida pelo usuário no card (SAÍDA). Devolve o id criado.
+ */
+export async function criarContaAPagar(conta: {
+  descricao: string;
+  valor: number;
+  vencimento: string;
+  categoriaId: number;
+}): Promise<number> {
+  const res = await fetch("/api/contas-a-pagar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      descricao: conta.descricao.trim(),
+      valor: valorParaApi(conta.valor),
+      vencimento: conta.vencimento,
+      categoriaId: conta.categoriaId,
+      parcelaAtual: null,
+      parcelaTotal: null,
+    }),
+  });
+  if (!res.ok) {
+    let mensagem = "Não foi possível criar a conta a pagar.";
+    try {
+      const dados = (await res.json()) as { detail?: string; erro?: string };
+      mensagem = dados.detail ?? dados.erro ?? mensagem;
+    } catch {
+      // mantém a mensagem padrão
+    }
+    throw new Error(mensagem);
+  }
+  const criada = (await res.json()) as { id?: number };
+  return Number(criada.id ?? 0);
 }
 
 /**

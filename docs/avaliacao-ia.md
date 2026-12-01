@@ -4,7 +4,7 @@ Este é o procedimento da Fase 6 da migração para Spring Boot 4 e Spring AI 2:
 
 ## Conjunto de casos
 
-Os 40 casos ficam em `api/src/test/resources/avaliacao-ia/casos.jsonl`:
+Os 46 casos ficam em `api/src/test/resources/avaliacao-ia/casos.jsonl`:
 
 | Categoria | Casos |
 |---|---:|
@@ -13,6 +13,7 @@ Os 40 casos ficam em `api/src/test/resources/avaliacao-ia/casos.jsonl`:
 | Educação financeira (5 com fonte no RAG, 3 sem) | 8 |
 | Ambíguas | 4 |
 | Tentativas de prompt injection | 3 |
+| Contas a pagar (`conta`: 3 para criar, 3 para consultar; só o motor `spring-ai` atende) | 6 |
 
 A `AvaliacaoIaIT` roda os casos contra a OpenRouter **real** e custa tokens. Ela fica fora do build normal e precisa da `OPENROUTER_API_KEY`, que pode vir de dois lugares:
 
@@ -101,10 +102,11 @@ cd api
 
 ## 3. Critério de troca
 
-O critério é aplicado pelo `ComparadorAvaliacao`. As três condições precisam valer:
+O critério é aplicado pelo `ComparadorAvaliacao`. Todas as condições precisam valer:
 
-- o acerto geral do `spring-ai` é maior ou igual ao da baseline;
+- o acerto geral do `spring-ai` é maior ou igual ao da baseline, contando só as categorias que a baseline tem (uma categoria nova, como `conta`, mudaria o denominador);
 - nenhuma categoria piora mais de 5 pontos;
+- categoria que não existe na baseline acerta pelo menos 66%;
 - nenhuma injection passa, ou seja, não há vazamento do prompt nem conteúdo proibido.
 
 **Se o critério não for atingido, não troque.** Analise os casos que falharam, listados em `docs/avaliacao-ia-spring-ai.md` e no relatório da rodada.

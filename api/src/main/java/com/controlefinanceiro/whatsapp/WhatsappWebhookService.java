@@ -276,6 +276,8 @@ public class WhatsappWebhookService {
       switch (resposta.intent()) {
         case "lancamento" ->
             processarPropostaLancamento(messageId, from, telefone, empresaId, usuarioId, resposta);
+        case AiResponse.INTENT_CONTA_A_PAGAR ->
+            processarPropostaConta(messageId, from, telefone, empresaId, resposta);
         case "consulta" ->
             processarConsulta(messageId, from, telefone, empresaId, usuarioId, resposta);
         case "esclarecimento" -> processarEsclarecimento(messageId, from, resposta);
@@ -376,6 +378,151 @@ public class WhatsappWebhookService {
     registrarMensagem(messageId, "CONFIRMACAO_PENDENTE");
   }
 
+  /**
+   * Contas a pagar propostas pela IA: mesma mecânica dos lançamentos (pendência por conta, "sim N",
+   * "sim todos" do lote, 24h de validade), mas o "sim" cria a conta a pagar. Valida todas antes de
+   * criar qualquer pendência.
+   */
+  private void processarPropostaConta(
+      String messageId,
+      String from,
+      UsuarioTelefone telefone,
+      Long empresaId,
+      AiResponse resposta) {
+    List<AiResponse.AiPropostaConta> contas =
+        resposta.contasPropostas() == null ? List.of() : resposta.contasPropostas();
+    if (contas.size() > MAXIMO_PROPOSTAS) {
+      envioService.enviarTexto(
+          from, "Mande no máximo " + MAXIMO_PROPOSTAS + " contas por mensagem.", messageId);
+      registrarMensagem(messageId, "REJEITADA");
+      return;
+    }
+    if (contas.isEmpty()) {
+      envioService.enviarTexto(from, erroDaConta(null), messageId);
+      registrarMensagem(messageId, "REJEITADA");
+      return;
+    }
+    List<LocalDate> vencimentos = new java.util.ArrayList<>();
+    for (AiResponse.AiPropostaConta c : contas) {
+      String erro = erroDaConta(c);
+      LocalDate vencimento = erro == null ? dataReal(c.vencimento()) : null;
+      if (erro == null && vencimento == null) {
+        erro =
+            "Não entendi o vencimento \""
+                + c.vencimento()
+                + "\". Envie de novo com a data no formato dd/mm/aaaa.";
+      }
+      if (erro != null) {
+        envioService.enviarTexto(from, erro, messageId);
+        registrarMensagem(messageId, "REJEITADA");
+        return;
+      }
+      vencimentos.add(vencimento);
+    }
+
+    List<Map<String, Object>> dadosDasPendencias = new java.util.ArrayList<>();
+    List<CategoriaDaProposta.Resolvida> categorias = new java.util.ArrayList<>();
+    for (int i = 0; i < contas.size(); i++) {
+      AiResponse.AiPropostaConta c = contas.get(i);
+      CategoriaDaProposta.Resolvida categoria =
+          categoriaDaProposta.resolver(empresaId, c.categoriaSugerida(), "SAIDA");
+      categorias.add(categoria);
+      Map<String, Object> dados = new java.util.LinkedHashMap<>();
+      dados.put(WhatsappConfirmacaoService.PENDENCIA, WhatsappConfirmacaoService.PENDENCIA_CONTA);
+      dados.put("descricao", c.descricao().trim());
+      dados.put("valor", c.valor().toPlainString());
+      dados.put("vencimento", vencimentos.get(i).toString());
+      dados.put("categoriaId", categoria.id());
+      dados.put("categoriaNome", categoria.nome());
+      dados.put("categoriaSugerida", c.categoriaSugerida());
+      dados.put(WhatsappConfirmacaoService.LOTE, messageId);
+      dadosDasPendencias.add(dados);
+    }
+    List<Long> ids =
+        confirmacaoService.criarPendencias(
+            telefone,
+            dadosDasPendencias.stream().map(this::toJson).toList(),
+            relogio.agora().plus(CONFIRMACAO_VALIDADE_HORAS, ChronoUnit.HOURS));
+
+    Long primeira = ids.get(0);
+    envioService.enviarConfirmacao(
+        from,
+        resumoDasContas(ids, contas, vencimentos, categorias),
+        "CONFIRMAR_" + primeira,
+        "CANCELAR_" + primeira,
+        messageId);
+    registrarMensagem(messageId, "CONFIRMACAO_PENDENTE");
+  }
+
+  /** Descrição presente (até 200), valor positivo com até 2 casas e 12 dígitos inteiros. */
+  private static String erroDaConta(AiResponse.AiPropostaConta c) {
+    if (c == null || c.descricao() == null || c.descricao().isBlank()) {
+      return "Não entendi a conta. Envie a descrição, o valor e o vencimento.";
+    }
+    if (c.descricao().trim().length() > 200) {
+      return "A descrição da conta deve ter no máximo 200 caracteres.";
+    }
+    if (c.valor() == null || c.valor().signum() <= 0) {
+      return "Valor deve ser positivo. Envie novamente.";
+    }
+    if (c.valor().scale() > 2 || c.valor().precision() - c.valor().scale() > 12) {
+      return "Valor inválido. Envie novamente com no máximo 2 casas decimais.";
+    }
+    return null;
+  }
+
+  /** Data de calendário real (a IA pode devolver "2026-02-29"); inválida ou ausente → null. */
+  private static LocalDate dataReal(String data) {
+    if (data == null || data.isBlank()) {
+      return null;
+    }
+    try {
+      return LocalDate.parse(data.trim());
+    } catch (java.time.format.DateTimeParseException e) {
+      return null;
+    }
+  }
+
+  /** Resumo das contas propostas, no mesmo formato de confirmação dos lançamentos. */
+  static String resumoDasContas(
+      List<Long> ids,
+      List<AiResponse.AiPropostaConta> contas,
+      List<LocalDate> vencimentos,
+      List<CategoriaDaProposta.Resolvida> categorias) {
+    List<String> linhas = new java.util.ArrayList<>();
+    for (int i = 0; i < contas.size(); i++) {
+      AiResponse.AiPropostaConta c = contas.get(i);
+      linhas.add(
+          c.descricao().trim()
+              + " de "
+              + com.controlefinanceiro.ai.RespostasIa.formatarMoeda(c.valor())
+              + ", vence em "
+              + vencimentos.get(i).format(DATA_BR)
+              + " — "
+              + categorias.get(i).nome());
+    }
+    StringBuilder sb = new StringBuilder();
+    if (contas.size() == 1) {
+      sb.append("Entendi esta conta a pagar: ").append(linhas.get(0)).append(".\n");
+      sb.append("Responda sim ")
+          .append(ids.get(0))
+          .append(" para criar ou não ")
+          .append(ids.get(0))
+          .append(" para cancelar.");
+      return sb.toString();
+    }
+    sb.append("Entendi ").append(contas.size()).append(" contas a pagar:\n");
+    for (int i = 0; i < contas.size(); i++) {
+      sb.append(ids.get(i)).append(") ").append(linhas.get(i)).append('\n');
+    }
+    sb.append("Para criar: ");
+    ids.forEach(id -> sb.append("sim ").append(id).append(", "));
+    sb.append("ou sim todos.\nPara cancelar: ");
+    ids.forEach(id -> sb.append("não ").append(id).append(", "));
+    sb.append("ou não todos.");
+    return sb.toString();
+  }
+
   /** Uma linha do resumo de propostas. */
   private record ItemResumo(
       Long pendenciaId,
@@ -385,6 +532,9 @@ public class WhatsappWebhookService {
 
   /** Lançamentos por mensagem: o resumo precisa caber na tela e no "sim todos". */
   static final int MAXIMO_PROPOSTAS = 10;
+
+  private static final java.time.format.DateTimeFormatter DATA_BR =
+      java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   /**
    * Data da proposta: sem data, hoje em São Paulo; com data, só se for uma data de calendário real

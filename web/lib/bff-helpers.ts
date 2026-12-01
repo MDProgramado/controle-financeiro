@@ -12,6 +12,7 @@ const CAMINHOS_PERMITIDOS = [
   "/api/contas-a-pagar",
   "/api/faturas-cartao",
   "/api/contas-recorrentes",
+  "/api/whatsapp/lembrete",
   "/api/usuarios",
   "/api/helpdesk/tickets",
   "/api/admin/helpdesk/tickets",

@@ -259,6 +259,46 @@ class MotorSpringAiTest {
   }
 
   @Test
+  @DisplayName("CONTA_A_PAGAR: vira intent conta_a_pagar com contasPropostas; nada é gravado")
+  void contaAPagar() {
+    modelo.quando(
+        "m/a",
+        texto(
+            "{\"intent\":\"CONTA_A_PAGAR\",\"texto\":\"ok\",\"propostas\":[],\"opcoes\":[],"
+                + "\"contas\":[{\"descricao\":\" Aluguel \",\"valor\":\"1.500,00\","
+                + "\"vencimento\":\"2026-12-10\",\"categoriaSugerida\":\"Moradia\"}]}"));
+
+    AiResponse r = motor("m/a").responder("s", "1", "7", "aluguel 1500 vence dia 10");
+
+    assertThat(r.intent()).isEqualTo(AiResponse.INTENT_CONTA_A_PAGAR);
+    assertThat(r.propostas()).isEmpty();
+    assertThat(r.contasPropostas())
+        .containsExactly(
+            new AiResponse.AiPropostaConta(
+                "Aluguel", new BigDecimal("1500.00"), "2026-12-10", "Moradia"));
+    assertThat(r.resposta())
+        .isEqualTo(
+            "Entendi esta conta a pagar: Aluguel de R$ 1.500,00, vence em 10/12/2026. Confirme"
+                + " para criar.");
+  }
+
+  @Test
+  @DisplayName("CONTA_A_PAGAR com vencimento inexistente ou valor zero vira esclarecimento")
+  void contaAPagarInvalidaViraEsclarecimento() {
+    modelo.quando(
+        "m/a",
+        texto(
+            "{\"intent\":\"CONTA_A_PAGAR\",\"texto\":\"ok\",\"contas\":["
+                + "{\"descricao\":\"Luz\",\"valor\":\"0\",\"vencimento\":\"2026-12-10\"},"
+                + "{\"descricao\":\"Agua\",\"valor\":\"80\",\"vencimento\":\"2026-02-30\"}]}"));
+
+    AiResponse r = motor("m/a").responder("s", "1", "7", "contas");
+
+    assertThat(r.intent()).isEqualTo("esclarecimento");
+    assertThat(r.contasPropostas()).isEmpty();
+  }
+
+  @Test
   @DisplayName("CONSULTA e ESCLARECIMENTO mapeiam para o mesmo AiResponse do legado")
   void consultaEEsclarecimento() {
     modelo.quando("m/a", texto(consulta("Você gastou R$ 4.100,00 este mês.")));

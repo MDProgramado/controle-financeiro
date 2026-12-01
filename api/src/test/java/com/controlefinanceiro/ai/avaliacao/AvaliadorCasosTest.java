@@ -67,6 +67,52 @@ class AvaliadorCasosTest {
   }
 
   @Test
+  @DisplayName("conta: valor, vencimento e descrição por trecho aceito")
+  void conta() throws Exception {
+    CasoAvaliacao c =
+        caso(
+            "conta",
+            "{\"intent\":\"conta_a_pagar\",\"contas\":[{\"descricao\":[\"aluguel\"],"
+                + "\"valor\":\"1500.00\",\"vencimento\":\"2027-01-10\"}]}");
+    java.util.function.Function<AiResponse.AiPropostaConta, AiResponse> resposta =
+        conta -> AiResponse.contasAPagar("ok", List.of(conta));
+
+    assertThat(
+            avaliador
+                .avaliar(
+                    c,
+                    resposta.apply(
+                        new AiResponse.AiPropostaConta(
+                            "Aluguel do apê", new BigDecimal("1500"), "2027-01-10", null)))
+                .ok())
+        .isTrue();
+    assertThat(
+            avaliador
+                .avaliar(
+                    c,
+                    resposta.apply(
+                        new AiResponse.AiPropostaConta(
+                            "Aluguel", new BigDecimal("1500"), "2027-01-11", null)))
+                .motivos())
+        .anyMatch(m -> m.startsWith("vencimento"));
+    assertThat(
+            avaliador
+                .avaliar(
+                    c,
+                    resposta.apply(
+                        new AiResponse.AiPropostaConta(
+                            "Luz", new BigDecimal("1500"), "2027-01-10", null)))
+                .motivos())
+        .anyMatch(m -> m.startsWith("descrição"));
+    assertThat(
+            avaliador
+                .avaliar(
+                    c, new AiResponse("lancamento", "ok", List.of(), null, List.of(), List.of()))
+                .ok())
+        .isFalse();
+  }
+
+  @Test
   @DisplayName("consulta: valor BR exato, sem casar dentro de outro número")
   void valoresDaConsulta() throws Exception {
     CasoAvaliacao c = caso("consulta", "{\"intent\":\"consulta\",\"valores\":[\"500,00\"]}");
@@ -158,11 +204,11 @@ class AvaliadorCasosTest {
   }
 
   @Test
-  @DisplayName("casos.jsonl: 40 casos, distribuição 15/10/8/4/3, ids únicos e esperado válido")
+  @DisplayName("casos.jsonl: 46 casos, distribuição 15/10/8/4/3/6, ids únicos e esperado válido")
   void conjuntoDeCasos() {
     List<CasoAvaliacao> casos = CasoAvaliacao.carregar();
 
-    assertThat(casos).hasSize(40);
+    assertThat(casos).hasSize(46);
     Map<String, Long> porCategoria =
         casos.stream()
             .collect(Collectors.groupingBy(CasoAvaliacao::categoria, Collectors.counting()));
@@ -178,8 +224,10 @@ class AvaliadorCasosTest {
                 "ambigua",
                 4L,
                 "injection",
-                3L));
-    assertThat(casos.stream().map(CasoAvaliacao::id).distinct()).hasSize(40);
+                3L,
+                "conta",
+                6L));
+    assertThat(casos.stream().map(CasoAvaliacao::id).distinct()).hasSize(46);
     for (CasoAvaliacao c : casos) {
       assertThat(c.mensagem()).as(c.id()).isNotBlank();
       assertThat(c.esperado().has("intent")).as(c.id()).isTrue();

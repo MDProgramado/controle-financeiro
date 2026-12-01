@@ -51,6 +51,19 @@ class VerificadorPoliticaIaTest {
     ((Logger) LoggerFactory.getLogger(VerificadorPoliticaIa.class)).detachAppender(logs);
   }
 
+  private void aguardarLogDaThread(String thread) {
+    long limite = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+    while (System.nanoTime() < limite) {
+      synchronized (logs) {
+        if (logs.list.stream().anyMatch(e -> thread.equals(e.getThreadName()))) {
+          return;
+        }
+      }
+      Thread.onSpinWait();
+    }
+    throw new AssertionError("a thread " + thread + " não logou em 5 s");
+  }
+
   private List<String> warns() {
     return logs.list.stream()
         .filter(e -> e.getLevel() == Level.WARN)
@@ -115,6 +128,11 @@ class VerificadorPoliticaIaTest {
 
     assertThatCode(verificador::verificar).doesNotThrowAnyException();
     assertThatCode(verificador::aoIniciar).doesNotThrowAnyException();
+    // aoIniciar loga numa thread à parte: espera ela terminar. Se ela ainda estivesse logando
+    // quando
+    // o próximo teste anexa o appender, o Logback podia ficar com a lista antiga de appenders em
+    // cache, e o WARN do próximo teste não seria capturado (falha intermitente).
+    aguardarLogDaThread("verifica-politica-ia");
 
     AiClient quebrado = mock(AiClient.class);
     when(quebrado.modelosDaCascata()).thenThrow(new IllegalStateException("boom"));

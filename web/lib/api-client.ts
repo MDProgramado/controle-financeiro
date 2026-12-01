@@ -48,13 +48,22 @@ export type AiPropostaLancamento = {
   descricao?: string;
 };
 
+export type AiPropostaConta = {
+  descricao: string;
+  valor: number;
+  vencimento: string;
+  categoriaSugerida?: string | null;
+};
+
 export type AiChatResponse = {
-  intent: "consulta" | "lancamento" | "esclarecimento";
+  intent: "consulta" | "lancamento" | "esclarecimento" | "conta_a_pagar";
   resposta: string;
   dados?: Array<{ label: string; valor: number }>;
   proposta?: AiPropostaLancamento;
   /** Todos os lançamentos retornados na mensagem (pode ter mais de um). */
   propostas?: AiPropostaLancamento[];
+  /** Contas a pagar propostas (intent "conta_a_pagar"); vazio nos outros intents. */
+  contasPropostas?: AiPropostaConta[];
   opcoes?: string[];
   citacoes?: Array<{
     sourceId: string;

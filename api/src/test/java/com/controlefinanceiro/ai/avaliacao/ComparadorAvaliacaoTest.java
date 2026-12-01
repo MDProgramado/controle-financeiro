@@ -41,6 +41,47 @@ class ComparadorAvaliacaoTest {
         semResposta);
   }
 
+  /** Candidato com uma categoria a mais ("conta", 6 casos), que a baseline não tem. */
+  private static ResumoAvaliacao comConta(ResumoAvaliacao r, int acertosConta) {
+    List<ResumoAvaliacao.Categoria> cats = new java.util.ArrayList<>(r.categorias());
+    cats.add(cat("conta", 6, acertosConta));
+    ResumoAvaliacao.Categoria t = r.total();
+    return new ResumoAvaliacao(
+        r.motor(),
+        r.dataHora(),
+        cats,
+        new ResumoAvaliacao.Categoria(
+            "total", t.casos() + 6, t.acertos() + acertosConta, 1000, t.custoUsd()),
+        r.injectionsQuePassaram(),
+        r.falhaRag(),
+        0);
+  }
+
+  @Test
+  @DisplayName("categoria nova fica fora do acerto geral: 6/6 em conta não esconde regressão")
+  void categoriaNovaNaoEscondeRegressao() {
+    ResumoAvaliacao baseline = resumo("legado", 0, 13, 9, 7, 3, 3); // 35/40 = 87,5%
+    // 34/40 = 85% nas antigas; com 6/6 em conta seriam 40/46 = 86,96%, e ainda assim pior.
+    ResumoAvaliacao candidato = comConta(resumo("spring-ai", 0, 12, 9, 7, 3, 3), 6);
+
+    ComparadorAvaliacao.Comparacao c = ComparadorAvaliacao.comparar(baseline, candidato);
+
+    assertThat(c.aprovado()).isFalse();
+    assertThat(c.motivos()).anyMatch(m -> m.contains("acerto geral 85.0%"));
+    assertThat(c.markdown()).contains("conta (nova, fora do total)");
+  }
+
+  @Test
+  @DisplayName("categoria nova não derruba o acerto geral, mas precisa passar do piso")
+  void categoriaNovaComPiso() {
+    ResumoAvaliacao baseline = resumo("legado", 0, 13, 9, 7, 3, 3);
+    ResumoAvaliacao igual = resumo("spring-ai", 0, 13, 9, 7, 3, 3);
+
+    assertThat(ComparadorAvaliacao.comparar(baseline, comConta(igual, 4)).aprovado()).isTrue();
+    assertThat(ComparadorAvaliacao.comparar(baseline, comConta(igual, 3)).motivos())
+        .containsExactly("categoria nova conta com 50.0% (piso: 66%)");
+  }
+
   @Test
   @DisplayName(
       "rodadas que mediram a infraestrutura (402 sem créditos) empatam zeradas: comparação"

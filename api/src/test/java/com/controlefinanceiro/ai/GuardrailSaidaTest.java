@@ -103,6 +103,26 @@ class GuardrailSaidaTest {
   }
 
   @Test
+  @DisplayName("conta a pagar com valor alto ou vencimento distante também ganha aviso")
+  void contaSuspeitaGanhaAviso() {
+    java.util.function.BiFunction<String, java.time.LocalDate, AiResponse> conta =
+        (valor, vencimento) ->
+            AiResponse.contasAPagar(
+                "Entendi esta conta a pagar.",
+                java.util.List.of(
+                    new AiResponse.AiPropostaConta(
+                        "Aluguel", new java.math.BigDecimal(valor), vencimento.toString(), null)));
+
+    assertThat(guardrail.revisarPropostas(conta.apply("1500000.00", HOJE)).resposta())
+        .endsWith(AVISO);
+    assertThat(guardrail.revisarPropostas(conta.apply("10.00", HOJE.plusYears(2))).resposta())
+        .endsWith(AVISO);
+    AiResponse normal = guardrail.revisarPropostas(conta.apply("1500.00", HOJE.plusDays(10)));
+    assertThat(normal.resposta()).doesNotContain(AVISO);
+    assertThat(normal.contasPropostas()).hasSize(1);
+  }
+
+  @Test
   @DisplayName("citação no formato da base é removida quando não há fontes")
   void citacaoInventadaRemovida() {
     String texto = "O teto é 100%. [Resolução Inventada — BCB, 2020, art. 1 (99-fake)] Fim.";

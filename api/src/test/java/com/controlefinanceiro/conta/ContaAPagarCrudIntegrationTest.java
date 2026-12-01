@@ -424,6 +424,54 @@ class ContaAPagarCrudIntegrationTest {
         tipo);
   }
 
+  // ---------- Agregado do contexto da IA (CP-4) ----------
+
+  @Autowired private ContaAPagarRepository contaRepository;
+  @Autowired private ContaAPagarService contaService;
+
+  @Test
+  @DisplayName(
+      "somas em aberto e listagem da IA no Postgres real: só não pagas do usuário, na janela")
+  void somaEmAbertoNoBancoReal() {
+    java.time.LocalDate hoje = java.time.LocalDate.of(2031, 6, 15);
+    contaSimples(usuarioId, "Vencida", "180.50", hoje.minusDays(3), false);
+    contaSimples(usuarioId, "Muito antiga", "20.00", hoje.minusYears(2), false);
+    contaSimples(usuarioId, "Hoje", "1500.00", hoje, false);
+    contaSimples(usuarioId, "Limite", "99.90", hoje.plusDays(7), false);
+    contaSimples(usuarioId, "Fora", "400.00", hoje.plusDays(8), false);
+    contaSimples(usuarioId, "Paga", "600.00", hoje.minusDays(1), true);
+    contaSimples(usuarioId, "Sem vencimento", "77.00", null, false);
+    contaSimples(outroUsuario(), "De outro", "999.00", hoje.minusDays(1), false);
+
+    assertThat(contaRepository.somaEmAbertoAte(empresaId, usuarioId, hoje.minusDays(1)))
+        .isEqualByComparingTo("200.50");
+    assertThat(contaRepository.somaEmAbertoEntre(empresaId, usuarioId, hoje, hoje.plusDays(7)))
+        .isEqualByComparingTo("1599.90");
+    assertThat(
+            contaRepository.somaEmAbertoEntre(
+                empresaId, usuarioId, hoje.plusYears(1), hoje.plusYears(2)))
+        .isEqualByComparingTo("0");
+    // Caminho da ferramenta listar_contas_a_pagar: filtro de pago e datas nulas.
+    assertThat(contaService.listar(empresaId, usuarioId, Boolean.FALSE, null, null))
+        .extracting(ContaAPagarResponse::descricao)
+        .containsExactly("Muito antiga", "Vencida", "Hoje", "Limite", "Fora", "Sem vencimento");
+  }
+
+  private void contaSimples(
+      Long dono, String descricao, String valor, java.time.LocalDate vencimento, boolean pago) {
+    jdbc.update(
+        "INSERT INTO conta_a_pagar (empresa_id, usuario_id, categoria_id, descricao, valor, data,"
+            + " vencimento, origem, pago) VALUES (?, ?, ?, ?, ?, ?, ?, 'MANUAL', ?)",
+        empresaId,
+        dono,
+        categoriaA,
+        descricao,
+        new java.math.BigDecimal(valor),
+        java.sql.Date.valueOf(java.time.LocalDate.of(2031, 1, 1)),
+        vencimento == null ? null : java.sql.Date.valueOf(vencimento),
+        pago);
+  }
+
   private Long outroUsuario() {
     return jdbc.queryForObject(
         "INSERT INTO usuario (empresa_id, email, senha_hash, nome, role, ativo)"

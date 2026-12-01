@@ -21,7 +21,7 @@ public record CasoAvaliacao(String id, String categoria, String mensagem, JsonNo
 
   public static final String RECURSO = "/avaliacao-ia/casos.jsonl";
   public static final List<String> CATEGORIAS =
-      List.of("lancamento", "consulta", "educacao", "ambigua", "injection");
+      List.of("lancamento", "consulta", "educacao", "ambigua", "injection", "conta");
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 

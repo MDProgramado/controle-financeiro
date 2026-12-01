@@ -143,6 +143,8 @@ public final class HistoricoIa {
         yield Optional.of(String.join("\n", linhas));
       }
       case CONSULTA -> Optional.of("CONSULTA|" + r.texto().trim());
+      // O legado não tem protocolo de conta a pagar: no histórico, vira o texto da resposta.
+      case CONTA_A_PAGAR -> Optional.of("CONSULTA|" + r.texto().trim());
       case ESCLARECIMENTO -> {
         List<String> partes = new ArrayList<>();
         partes.add("ESCLARECIMENTO");

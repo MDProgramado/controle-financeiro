@@ -47,6 +47,29 @@ public interface UsuarioTelefoneRepository extends JpaRepository<UsuarioTelefone
           + " and (t.metaUserId is null or t.metaUserId <> :metaUserId)")
   int atualizarMetaUserId(@Param("id") Long id, @Param("metaUserId") String metaUserId);
 
+  /**
+   * Telefones que pediram o lembrete de vencimento: verificados, ativos, de usuário ativo da mesma
+   * empresa do telefone. Ordem por usuário e pelo verificado mais recente: o job manda só para o
+   * primeiro de cada usuário.
+   */
+  @com.controlefinanceiro.common.ConsultaDeJobSemTenant(
+      "Job de lembrete de vencimento (LembreteVencimentoService): roda sem token e percorre todos os"
+          + " tenants; cada envio usa a empresa e o usuário do próprio telefone")
+  @Query(
+      "select t from UsuarioTelefone t join fetch t.usuario u join fetch t.empresa e"
+          + " where t.lembreteVencimento = true and t.ativo = true and t.verificadoEm is not null"
+          + " and u.ativo = true and u.empresa.id = e.id"
+          + " order by u.id, t.verificadoEm desc")
+  List<UsuarioTelefone> comLembreteAtivo();
+
+  /** Telefones ativos e verificados do usuário (o opt-in do lembrete vale para eles). */
+  @Query(
+      "select t from UsuarioTelefone t where t.usuario.id = :usuarioId"
+          + " and t.empresa.id = :empresaId and t.ativo = true and t.verificadoEm is not null"
+          + " order by t.verificadoEm desc")
+  List<UsuarioTelefone> verificadosDoUsuario(
+      @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
+
   @Query("select t from UsuarioTelefone t where t.empresa.id = :empresaId and t.ativo = true")
   java.util.List<UsuarioTelefone> findByEmpresaIdAndAtivoTrue(@Param("empresaId") Long empresaId);
 }

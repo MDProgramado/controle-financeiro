@@ -152,6 +152,7 @@ class WhatsappConfirmacaoIntegrationTest {
 
   @AfterEach
   void limpar() {
+    jdbc.update("DELETE FROM conta_a_pagar WHERE empresa_id IN (?, ?)", empresaId, empresaOutraId);
     jdbc.update("DELETE FROM lancamento WHERE empresa_id IN (?, ?)", empresaId, empresaOutraId);
     jdbc.update("DELETE FROM whatsapp_confirmacao_pendente");
     jdbc.update("DELETE FROM whatsapp_mensagem_processada");
@@ -411,6 +412,128 @@ class WhatsappConfirmacaoIntegrationTest {
                 org.mockito.ArgumentMatchers.anyString()))
         .thenReturn(
             com.controlefinanceiro.ai.RespostasIa.montarRespostaLancamento(new ArrayList<>(lista)));
+  }
+
+  private void iaPropoeContas(com.controlefinanceiro.ai.AiResponse.AiPropostaConta... contas) {
+    org.mockito.Mockito.when(
+            aiService.processar(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(
+            com.controlefinanceiro.ai.AiResponse.contasAPagar("Entendi a conta.", List.of(contas)));
+  }
+
+  private static com.controlefinanceiro.ai.AiResponse.AiPropostaConta conta(
+      String descricao, String valor, String vencimento) {
+    return new com.controlefinanceiro.ai.AiResponse.AiPropostaConta(
+        descricao, new java.math.BigDecimal(valor), vencimento, "Alimentacao");
+  }
+
+  private int contarContas() {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM conta_a_pagar WHERE empresa_id = ? AND usuario_id = ?",
+        Integer.class,
+        empresaId,
+        usuarioId);
+  }
+
+  @Test
+  void contaPropostaViraPendenciaESimCriaAContaSemLancamento() throws Exception {
+    iaPropoeContas(conta("Aluguel", "1500.00", "2026-12-10"));
+    webhookService.processarWebhook(
+        payloadTexto("wamid-conta-1", FROM, "aluguel 1500 vence dia 10"), "sig");
+    aguardarResultado("wamid-conta-1", "CONFIRMACAO_PENDENTE");
+    List<Long> ids = pendencias();
+    assertThat(ids).hasSize(1);
+    assertThat(resumoEnviado("wamid-conta-1"))
+        .contains("conta a pagar")
+        .contains("Aluguel")
+        .contains("R$ 1.500,00")
+        .contains("10/12/2026")
+        .contains("sim " + ids.get(0));
+    assertThat(contarContas()).isZero();
+
+    webhookService.processarWebhook(
+        payloadTexto("wamid-conta-sim", FROM, "sim " + ids.get(0)), "sig");
+
+    aguardarResultado("wamid-conta-sim", "GRAVADA");
+    assertThat(status(ids.get(0))).isEqualTo("CONFIRMADA");
+    var conta =
+        jdbc.queryForMap(
+            "SELECT descricao, valor, vencimento, categoria_id, pago, origem FROM conta_a_pagar"
+                + " WHERE empresa_id = ? AND usuario_id = ?",
+            empresaId,
+            usuarioId);
+    assertThat(conta.get("descricao")).isEqualTo("Aluguel");
+    assertThat((java.math.BigDecimal) conta.get("valor")).isEqualByComparingTo("1500.00");
+    assertThat(conta.get("vencimento").toString()).isEqualTo("2026-12-10");
+    assertThat(((Number) conta.get("categoria_id")).longValue()).isEqualTo(categoriaId);
+    assertThat(conta.get("pago")).isEqualTo(false);
+    // Conta a pagar não é lançamento: nada entra no extrato até a baixa.
+    assertThat(contarLancamentos(empresaId)).isZero();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("Conta a pagar criada"), eq("wamid-conta-sim"));
+
+    // Segundo "sim" para a mesma pendência não cria outra conta.
+    webhookService.processarWebhook(
+        payloadTexto("wamid-conta-sim-2", FROM, "sim " + ids.get(0)), "sig");
+    aguardarResultado("wamid-conta-sim-2", "REJEITADA");
+    assertThat(contarContas()).isEqualTo(1);
+  }
+
+  @Test
+  void simTodosCriaTodasAsContasDoLote() throws Exception {
+    iaPropoeContas(conta("Luz", "180.50", "2026-12-05"), conta("Internet", "99.90", "2026-12-15"));
+    webhookService.processarWebhook(payloadTexto("wamid-contas-2", FROM, "duas contas"), "sig");
+    aguardarResultado("wamid-contas-2", "CONFIRMACAO_PENDENTE");
+    assertThat(resumoEnviado("wamid-contas-2")).contains("2 contas a pagar").contains("sim todos");
+
+    webhookService.processarWebhook(payloadTexto("wamid-contas-todos", FROM, "sim todos"), "sig");
+
+    aguardarResultado("wamid-contas-todos", "GRAVADA");
+    assertThat(contarContas()).isEqualTo(2);
+    assertThat(contarLancamentos(empresaId)).isZero();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("2 itens gravados"), eq("wamid-contas-todos"));
+  }
+
+  @Test
+  void contaExpiradaNaoCriaContaEAvisaComTextoDeConta() throws Exception {
+    iaPropoeContas(conta("Aluguel", "1500.00", "2026-12-10"));
+    webhookService.processarWebhook(payloadTexto("wamid-conta-exp", FROM, "aluguel"), "sig");
+    aguardarResultado("wamid-conta-exp", "CONFIRMACAO_PENDENTE");
+    Long id = pendencias().get(0);
+    jdbc.update(
+        "UPDATE whatsapp_confirmacao_pendente SET expira_em = now() - interval '1 minute'"
+            + " WHERE id = ?",
+        id);
+
+    webhookService.processarWebhook(payloadTexto("wamid-conta-exp-sim", FROM, "sim " + id), "sig");
+
+    aguardarResultado("wamid-conta-exp-sim", "EXPIRADA");
+    assertThat(contarContas()).isZero();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("Esta conta a pagar expirou"), eq("wamid-conta-exp-sim"));
+  }
+
+  @Test
+  void contaComVencimentoInexistenteRejeitaSemCriarPendencia() throws Exception {
+    iaPropoeContas(conta("Aluguel", "1500.00", "2026-02-30"));
+    webhookService.processarWebhook(payloadTexto("wamid-conta-data", FROM, "aluguel"), "sig");
+    aguardarResultado("wamid-conta-data", "REJEITADA");
+    assertThat(pendencias()).isEmpty();
+    verify(envioService, timeout(ESPERA_ASSINCRONA_MS))
+        .enviarTexto(eq(FROM), contains("vencimento"), eq("wamid-conta-data"));
+  }
+
+  @Test
+  void contaComValorNaoPositivoRejeitaSemCriarPendencia() throws Exception {
+    iaPropoeContas(conta("Aluguel", "0", "2026-12-10"));
+    webhookService.processarWebhook(payloadTexto("wamid-conta-zero", FROM, "aluguel"), "sig");
+    aguardarResultado("wamid-conta-zero", "REJEITADA");
+    assertThat(pendencias()).isEmpty();
   }
 
   private static com.controlefinanceiro.ai.AiResponse.AiPropostaLancamento proposta(

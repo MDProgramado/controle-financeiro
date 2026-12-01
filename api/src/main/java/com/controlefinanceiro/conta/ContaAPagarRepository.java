@@ -69,4 +69,45 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
           + " and c.usuario.id = :usuarioId group by c.faturaId")
   List<Object[]> resumoPorFatura(
       @Param("empresaId") Long empresaId, @Param("usuarioId") Long usuarioId);
+
+  /**
+   * Soma das contas em aberto (não pagas) do usuário com vencimento até {@code ate}, inclusive.
+   * Conta sem vencimento não entra. Sem parâmetro nulo: o Postgres não infere o tipo de um {@code
+   * :x is null} com data nula.
+   */
+  @Query(
+      "select coalesce(sum(c.valor), 0) from ContaAPagar c where c.empresa.id = :empresaId"
+          + " and c.usuario.id = :usuarioId and c.pago = false and c.vencimento <= :ate")
+  java.math.BigDecimal somaEmAbertoAte(
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("ate") LocalDate ate);
+
+  /** Soma das contas em aberto (não pagas) do usuário com vencimento em {@code [de, ate]}. */
+  @Query(
+      "select coalesce(sum(c.valor), 0) from ContaAPagar c where c.empresa.id = :empresaId"
+          + " and c.usuario.id = :usuarioId and c.pago = false"
+          + " and c.vencimento >= :de and c.vencimento <= :ate")
+  java.math.BigDecimal somaEmAbertoEntre(
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("de") LocalDate de,
+      @Param("ate") LocalDate ate);
+
+  /**
+   * Para o lembrete: [quantidade, soma] das contas não pagas do usuário com vencimento em {@code
+   * [de, ate]}. A fatura do cartão conta como uma (cada compra é uma linha com o mesmo faturaId).
+   * Uma linha sempre (quantidade 0 e soma 0 sem contas).
+   */
+  @Query(
+      "select coalesce(sum(case when c.faturaId is null then 1 else 0 end), 0)"
+          + " + count(distinct c.faturaId),"
+          + " coalesce(sum(c.valor), 0) from ContaAPagar c"
+          + " where c.empresa.id = :empresaId and c.usuario.id = :usuarioId and c.pago = false"
+          + " and c.vencimento >= :de and c.vencimento <= :ate")
+  List<Object[]> resumoAVencer(
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("de") LocalDate de,
+      @Param("ate") LocalDate ate);
 }
