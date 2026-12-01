@@ -288,11 +288,11 @@ public class MotorSpringAi implements MotorIa {
     List<AiResponse.AiCitacao> citacoes = coletor.citacoes();
     if (!citacoes.isEmpty()) {
       resposta = resposta.comCitacoes(citacoes);
-    } else {
-      String semCitacao = guardrailSaida.removerCitacoesSemFonte(resposta.resposta(), citacoes);
-      if (!semCitacao.equals(resposta.resposta())) {
-        resposta = resposta.comResposta(semCitacao.trim());
-      }
+    }
+    // Citação nunca fica no texto: as fontes vão em citacoes e o chat mostra recolhidas.
+    String semCitacao = guardrailSaida.removerCitacoesDoTexto(resposta.resposta());
+    if (!semCitacao.equals(resposta.resposta())) {
+      resposta = resposta.comResposta(semCitacao);
     }
     resposta = guardrailSaida.revisarPropostas(resposta);
 
@@ -302,7 +302,7 @@ public class MotorSpringAi implements MotorIa {
         sessionId,
         empresaId,
         usuarioId,
-        new AiMessage("assistant", MAPPER.writeValueAsString(resultado.resposta())));
+        new AiMessage("assistant", MAPPER.writeValueAsString(semCitacoes(resultado.resposta()))));
     return resposta;
   }
 
@@ -490,10 +490,10 @@ public class MotorSpringAi implements MotorIa {
         - Use as ferramentas quando precisar de cálculo exato ou de meses fora dos dados.
         - Para perguntas sobre contas a pagar (o que vence, quanto está vencido, próximas
           contas), use a ferramenta listar_contas_a_pagar.
-        - Para regras, direitos e conceitos financeiros, consulte a base de conhecimento e cite a
-          fonte no texto como [título — órgão, vigência, dispositivo (source_id)]. Se a base não
-          trouxer fonte relevante, diga que não encontrou e responda só com conhecimento geral,
-          sem inventar citação.
+        - Para regras, direitos e conceitos financeiros, consulte a base de conhecimento e baseie a
+          resposta nela. NÃO escreva fontes, títulos de documentos, colchetes nem referências no
+          texto: o app mostra as fontes à parte. Se a base não trouxer nada relevante, responda
+          só com conhecimento geral.
 
         %s
         """
@@ -595,6 +595,14 @@ public class MotorSpringAi implements MotorIa {
     resumo.setLength(resumo.length() - 1);
     resumo.append(". Confirme para criar.");
     return AiResponse.contasAPagar(resumo.toString(), contas);
+  }
+
+  /** Resposta para o histórico sem citação no texto: o modelo imita o histórico. */
+  private static RespostaAssistente semCitacoes(RespostaAssistente r) {
+    String texto = GuardrailSaida.semCitacoes(r.texto());
+    return texto == null || texto.equals(r.texto())
+        ? r
+        : new RespostaAssistente(r.intent(), texto, r.propostas(), r.opcoes(), r.contas());
   }
 
   private static boolean dataValida(String data) {

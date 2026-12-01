@@ -195,16 +195,16 @@ public class AiService {
     AiResponse resposta = interpretar(respostaTexto);
     if (!citacoes.isEmpty()) {
       resposta = resposta.comCitacoes(citacoes);
-    } else {
-      // Sem fonte recuperada pela base, citação no formato da base seria inventada.
-      String semCitacao = guardrailSaida.removerCitacoesSemFonte(resposta.resposta(), citacoes);
-      if (!semCitacao.equals(resposta.resposta())) {
-        resposta = resposta.comResposta(semCitacao.trim());
-      }
+    }
+    // Citação nunca fica no texto: as fontes vão em citacoes e o chat mostra recolhidas.
+    String semCitacao = guardrailSaida.removerCitacoesDoTexto(resposta.resposta());
+    if (!semCitacao.equals(resposta.resposta())) {
+      resposta = resposta.comResposta(semCitacao);
     }
     resposta = guardrailSaida.revisarPropostas(resposta);
 
-    String brutoNormalizado = normalizarTextoBruto(respostaTexto);
+    // Histórico sem citação no texto: o modelo imita o histórico.
+    String brutoNormalizado = GuardrailSaida.semCitacoes(normalizarTextoBruto(respostaTexto));
     memoryStore.adicionarMensagem(sessionId, empresaId, usuarioId, new AiMessage("user", mensagem));
     memoryStore.adicionarMensagem(
         sessionId,
@@ -322,10 +322,9 @@ public class AiService {
       - detectar_ralos_e_recorrencias: {"mes":"YYYY-MM"}
       - simular_quitacao_ou_juros: {"valor":1000.00,"taxaMensal":0.02,"parcelas":12}
       - consultar_base_conhecimento: {"query":"termo de busca"}
-      Após resultado, responda em CONSULTA|... citando fonte quando houver:
-        [título — órgão, vigência, dispositivo (source_id)]
-      Se a base não trouxer fonte relevante, diga que não encontrou e responda só com
-      conhecimento geral, sem inventar citação.
+      Após resultado, responda em CONSULTA|... baseado nele. NÃO escreva fontes, títulos de
+      documentos, colchetes nem referências no texto: o app mostra as fontes à parte. Se a base
+      não trouxer nada relevante, responda só com conhecimento geral.
       """
             .formatted(SanitizadorPrompt.CANARIO, hoje);
 

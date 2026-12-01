@@ -34,7 +34,7 @@ public class RagChunkRepository {
       """;
 
   private static final String COLUNAS =
-      "chunk_id, titulo, organizacao, vigencia, split_part(chunk_id, '::', 2), texto";
+      "chunk_id, titulo, organizacao, vigencia, split_part(chunk_id, '::', 2), texto, tipo";
 
   private final JdbcTemplate jdbc;
 
@@ -89,7 +89,7 @@ public class RagChunkRepository {
     String vetor = paraLiteralVetor(embedding);
     return jdbc.query(
         sql,
-        (rs, linha) -> new TrechoPontuado(mapear(rs, linha), rs.getDouble(7)),
+        (rs, linha) -> new TrechoPontuado(mapear(rs, linha), rs.getDouble(8)),
         vetor,
         vetor,
         similaridadeMinima,
@@ -133,7 +133,8 @@ public class RagChunkRepository {
         rs.getString(3),
         rs.getString(4),
         rs.getString(5),
-        rs.getString(6));
+        rs.getString(6),
+        rs.getString(7));
   }
 
   private String paraLiteralVetor(float[] vetor) {
