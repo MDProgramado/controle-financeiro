@@ -37,6 +37,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -144,6 +145,8 @@ class ImportacaoServiceTest {
     when(categoriaRepository.findByEmpresaId(EMPRESA_ID)).thenReturn(List.of());
     when(mapeadorCategoria.mapear(any(), any(), anyList()))
         .thenReturn(new MapeadorCategoria.ResultadoMapeamento(9L, "Outros", false));
+    when(mapeadorCategoria.tipoCategoria(any()))
+        .thenAnswer(inv -> "RECEITA".equals(inv.getArgument(0)) ? "ENTRADA" : "SAIDA");
   }
 
   @AfterEach
@@ -351,6 +354,63 @@ class ImportacaoServiceTest {
     assertThat(item.categoriaId()).isEqualTo(9L);
     assertThat(item.valor().scale()).isEqualTo(2); // NUMERIC(14,2)
     assertThat(item.origem()).isEqualTo("CARTAO");
+  }
+
+  @Test
+  @DisplayName(
+      "duas linhas idênticas no mesmo documento geram ocorrências 0/1 e alerta DUPLICIDADE")
+  void linhasIdenticasGeramOcorrencias() throws IOException {
+    LocalDate data = LocalDate.of(2026, 11, 3);
+    BigDecimal valor = new BigDecimal("45.00");
+    IaExtracaoService.ItemExtraido linha =
+        new IaExtracaoService.ItemExtraido(
+            data, "Café", valor, "DESPESA_PAGA", "Categoria IA", "CARTAO", null, null);
+    when(pdfTextoExtractor.extrair(any())).thenReturn("fatura cartão");
+    when(iaExtracaoService.extrair(anyString(), anyList(), anyString(), any()))
+        .thenReturn(
+            new IaExtracaoService.ResultadoExtracao(
+                List.of(linha, linha), null, "m1", false, List.of(), String.valueOf(EMPRESA_ID)));
+
+    service.analisar(new MultipartFile[] {pdfValido("fatura.pdf")});
+
+    ArgumentCaptor<ImportacaoItem> captor = ArgumentCaptor.forClass(ImportacaoItem.class);
+    verify(itemRepository, times(2)).save(captor.capture());
+    List<ImportacaoItem> itens = captor.getAllValues();
+
+    assertThat(itens).extracting(ImportacaoItem::getOcorrenciaDedupe).containsExactly(0, 1);
+    assertThat(itens.get(0).getChaveDedupe())
+        .isEqualTo(Deduplicador.gerarChaveDedupe("SAIDA", data, valor, "Outros", "Café", 0))
+        .isNotEqualTo(itens.get(1).getChaveDedupe());
+    assertThat(itens.get(1).getAlerta()).contains("DUPLICIDADE");
+  }
+
+  @Test
+  @DisplayName("duplicata de outro documento vira alerta DUPLICADO_EXTERNO, sem bloquear")
+  void duplicataExternaGeraAlerta() throws IOException {
+    LocalDate data = LocalDate.of(2026, 11, 3);
+    BigDecimal valor = new BigDecimal("45.00");
+    String existente = Deduplicador.gerarChaveDedupe("SAIDA", data, valor, "Outros", "Café", 0);
+    when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(EMPRESA_ID, 7L))
+        .thenReturn(List.of(existente));
+    when(pdfTextoExtractor.extrair(any())).thenReturn("fatura cartão");
+    when(iaExtracaoService.extrair(anyString(), anyList(), anyString(), any()))
+        .thenReturn(
+            new IaExtracaoService.ResultadoExtracao(
+                List.of(
+                    new IaExtracaoService.ItemExtraido(
+                        data, "Café", valor, "DESPESA_PAGA", "Categoria IA", "CARTAO", null, null)),
+                null,
+                "m1",
+                false,
+                List.of(),
+                String.valueOf(EMPRESA_ID)));
+
+    service.analisar(new MultipartFile[] {pdfValido("fatura.pdf")});
+
+    ArgumentCaptor<ImportacaoItem> captor = ArgumentCaptor.forClass(ImportacaoItem.class);
+    verify(itemRepository).save(captor.capture());
+    assertThat(captor.getValue().getAlerta()).contains("DUPLICADO_EXTERNO");
+    assertThat(captor.getValue().getStatus()).isEqualTo("PENDENTE");
   }
 
   @Test

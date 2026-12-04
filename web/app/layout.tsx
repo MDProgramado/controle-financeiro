@@ -14,7 +14,11 @@ export const metadata: Metadata = {
   description: "Controle de entradas e saídas da empresa",
 };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const usuario = await getMeSemFalhar();
 
   return (

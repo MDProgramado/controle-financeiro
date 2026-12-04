@@ -294,7 +294,12 @@ class ImportacaoConfirmacaoTest {
 
     String chave =
         Deduplicador.gerarChaveDedupe(
-            "SAIDA", despesa.getData(), despesa.getValor(), "Alimentação");
+            "SAIDA",
+            despesa.getData(),
+            despesa.getValor(),
+            "Alimentação",
+            despesa.getDescricao(),
+            despesa.getOcorrenciaDedupe());
     when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(EMPRESA_ID, 7L))
         .thenReturn(List.of(chave));
 
@@ -306,7 +311,42 @@ class ImportacaoConfirmacaoTest {
     assertThat(resultado.importados()).isZero();
     assertThat(resultado.duplicados()).isEqualTo(1);
     verify(lancamentoRepository, never()).save(any());
-    assertThat(despesa.getStatus()).isEqualTo("IMPORTADO"); // marcado para não reaparecer
+    assertThat(despesa.getStatus()).isEqualTo("DUPLICADO");
+  }
+
+  @Test
+  @DisplayName("item IMPORTADO em outro documento bloqueia duplicata na confirmação (D-08)")
+  void itemImportadoEmOutroDocumentoBloqueiaDuplicata() {
+    ImportacaoItem parcela = item(13L, "A_PAGAR", "Alimentação", "500.00", "CARTAO");
+    String chave =
+        Deduplicador.gerarChaveDedupe(
+            "SAIDA",
+            parcela.getData(),
+            parcela.getValor(),
+            "Alimentação",
+            parcela.getDescricao(),
+            0);
+    parcela.setChaveDedupe(chave);
+    prepararDocumento(100L, List.of(parcela));
+
+    ImportacaoItem jaImportado = item(99L, "A_PAGAR", "Alimentação", "500.00", "CARTAO");
+    jaImportado.setChaveDedupe(chave);
+    jaImportado.setStatus("IMPORTADO");
+    jaImportado.setContaAPagarId(800L);
+    when(itemRepository.findByEmpresaIdAndUsuarioIdAndStatus(EMPRESA_ID, 7L, "IMPORTADO"))
+        .thenReturn(List.of(jaImportado));
+
+    ImportacaoService.ResultadoConfirmacao resultado =
+        service.confirmar(
+            100L,
+            new ConfirmarRequest(List.of(new ConfirmarRequest.ConfirmarItem(13L, true, null))));
+
+    assertThat(resultado.importados()).isZero();
+    assertThat(resultado.duplicados()).isEqualTo(1);
+    assertThat(resultado.contaAPagarIds()).isEmpty();
+    verify(contaAPagarRepository, never()).save(any());
+    assertThat(parcela.getStatus()).isEqualTo("DUPLICADO");
+    assertThat(parcela.getAlerta()).contains("DUPLICADO_INTERNO");
   }
 
   @Test

@@ -15,9 +15,10 @@ import java.util.Set;
 /**
  * Detecção de duplicidades da importação (fase 5, D-09).
  *
- * <p>A chave de dedupe é SHA-256 de {@code tipo|data|valor|categoria} (valor com 2 casas e ponto
- * decimal) — o mesmo contrato da coluna {@code lancamento.chave_dedupe} (migration V3, índice único
- * parcial por empresa). Dinheiro só em {@link BigDecimal}: nenhuma comparação com double.
+ * <p>A chave atual é SHA-256 de {@code tipo|data|valor|categoria|descricao|ocorrencia} (valor com 2
+ * casas e ponto decimal), permitindo duas compras iguais no mesmo dia. A chave legada de 4 campos
+ * continua disponível apenas para reconhecer dados gravados antes do PR D. Dinheiro só em {@link
+ * BigDecimal}: nenhuma comparação com double.
  */
 public final class Deduplicador {
 
@@ -26,15 +27,34 @@ public final class Deduplicador {
 
   private Deduplicador() {}
 
-  /**
-   * Chave estável do lançamento: mesmo tipo+data+valor+categoria → mesma chave.
-   *
-   * @param tipo tipo do lançamento (RECEITA | DESPESA_PAGA | A_PAGAR)
-   * @param data data do lançamento
-   * @param valor valor monetário (2 casas, HALF_EVEN antes de hash)
-   * @param categoria nome da categoria (normalizado — sem acento/caixa)
-   */
+  /** Chave de dedupe incluindo descrição normalizada e índice de ocorrência (0..n). */
   public static String gerarChaveDedupe(
+      String tipo,
+      LocalDate data,
+      BigDecimal valor,
+      String categoria,
+      String descricao,
+      int ocorrencia) {
+    String base =
+        (tipo == null ? "-" : tipo.trim())
+            + "|"
+            + (data == null ? "-" : data.toString())
+            + "|"
+            + (valor == null ? "-" : valor.setScale(2, RoundingMode.HALF_EVEN).toPlainString())
+            + "|"
+            + (categoria == null ? "-" : NormalizadorTexto.normalizar(categoria))
+            + "|"
+            + (descricao == null ? "-" : NormalizadorTexto.normalizar(descricao))
+            + "|"
+            + Math.max(0, ocorrencia);
+    return sha256(base);
+  }
+
+  /**
+   * Chave do contrato antigo (V3): SHA-256 de {@code tipo|data|valor|categoria}. Mantida apenas
+   * para reconhecer lançamentos gravados antes do PR D; código novo deve usar a chave de 6 campos.
+   */
+  public static String gerarChaveDedupeLegada(
       String tipo, LocalDate data, BigDecimal valor, String categoria) {
     String base =
         (tipo == null ? "-" : tipo.trim())
@@ -47,32 +67,69 @@ public final class Deduplicador {
     return sha256(base);
   }
 
-  /** Recomputa as chaves de dedupe de itens (staging IMPORTADO ou novos do lote). */
+  /**
+   * Compatibilidade: alias do contrato antigo de 4 campos (ver {@link #gerarChaveDedupeLegada}).
+   */
+  public static String gerarChaveDedupe(
+      String tipo, LocalDate data, BigDecimal valor, String categoria) {
+    return gerarChaveDedupeLegada(tipo, data, valor, categoria);
+  }
+
+  /** Recomputa as chaves de dedupe de itens (staging IMPORTADO). */
   public static Set<String> chavesDe(List<ImportacaoItem> itens) {
     Set<String> chaves = new HashSet<>();
     if (itens == null) {
       return chaves;
     }
     for (ImportacaoItem item : itens) {
+      if (item.getChaveDedupe() != null && !item.getChaveDedupe().isBlank()) {
+        chaves.add(item.getChaveDedupe());
+        continue;
+      }
       chaves.add(
           gerarChaveDedupe(
-              item.getTipo(), item.getData(), item.getValor(), item.getCategoriaNome()));
+              tipoCategoria(item.getTipo()),
+              item.getData(),
+              item.getValor(),
+              item.getCategoriaNome(),
+              item.getDescricao(),
+              item.getOcorrenciaDedupe()));
     }
     return chaves;
   }
 
   /**
-   * @param item item candidato à gravação
-   * @param chavesExistentes chaves já gravadas em {@code lancamento} ou em staging IMPORTADO
-   * @return true se o mesmo lançamento já existe para o tenant
+   * @return true se o mesmo lançamento já existe para o tenant (usa {@code chaveDedupe} gravada
+   *     quando disponível)
    */
   public static boolean ehDuplicado(ImportacaoItem item, Set<String> chavesExistentes) {
     if (item == null || chavesExistentes == null || chavesExistentes.isEmpty()) {
       return false;
     }
-    String chave =
-        gerarChaveDedupe(item.getTipo(), item.getData(), item.getValor(), item.getCategoriaNome());
-    return chavesExistentes.contains(chave);
+    String chave = item.getChaveDedupe();
+    if (chave == null || chave.isBlank()) {
+      chave =
+          gerarChaveDedupe(
+              tipoCategoria(item.getTipo()),
+              item.getData(),
+              item.getValor(),
+              item.getCategoriaNome(),
+              item.getDescricao(),
+              item.getOcorrenciaDedupe());
+    }
+    if (chavesExistentes.contains(chave)) {
+      return true;
+    }
+    return chavesExistentes.contains(
+        gerarChaveDedupeLegada(
+            tipoCategoria(item.getTipo()),
+            item.getData(),
+            item.getValor(),
+            item.getCategoriaNome()));
+  }
+
+  private static String tipoCategoria(String tipo) {
+    return "RECEITA".equals(tipo) || "ENTRADA".equals(tipo) ? "ENTRADA" : "SAIDA";
   }
 
   /**
