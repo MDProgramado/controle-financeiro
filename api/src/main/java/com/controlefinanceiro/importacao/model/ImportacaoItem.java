@@ -81,6 +81,12 @@ public class ImportacaoItem {
   @Column(length = 200)
   private String alerta;
 
+  @Column(name = "ocorrencia_dedupe", nullable = false)
+  private int ocorrenciaDedupe;
+
+  @Column(name = "chave_dedupe", length = 64)
+  private String chaveDedupe;
+
   @Column(name = "criado_em", nullable = false, updatable = false)
   private OffsetDateTime criadoEm;
 
@@ -237,5 +243,21 @@ public class ImportacaoItem {
 
   public void setCriadoEm(OffsetDateTime criadoEm) {
     this.criadoEm = criadoEm;
+  }
+
+  public int getOcorrenciaDedupe() {
+    return ocorrenciaDedupe;
+  }
+
+  public void setOcorrenciaDedupe(int ocorrenciaDedupe) {
+    this.ocorrenciaDedupe = Math.max(0, ocorrenciaDedupe);
+  }
+
+  public String getChaveDedupe() {
+    return chaveDedupe;
+  }
+
+  public void setChaveDedupe(String chaveDedupe) {
+    this.chaveDedupe = chaveDedupe;
   }
 }

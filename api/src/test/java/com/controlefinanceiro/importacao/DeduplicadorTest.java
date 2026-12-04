@@ -19,10 +19,20 @@ class DeduplicadorTest {
   void chaveEhEstavel() {
     String primeira =
         Deduplicador.gerarChaveDedupe(
-            "DESPESA_PAGA", LocalDate.of(2026, 11, 3), new BigDecimal("123.45"), "Alimentação");
+            "DESPESA_PAGA",
+            LocalDate.of(2026, 11, 3),
+            new BigDecimal("123.45"),
+            "Alimentação",
+            "Uber",
+            0);
     String segunda =
         Deduplicador.gerarChaveDedupe(
-            "DESPESA_PAGA", LocalDate.of(2026, 11, 3), new BigDecimal("123.45"), "Alimentação");
+            "DESPESA_PAGA",
+            LocalDate.of(2026, 11, 3),
+            new BigDecimal("123.45"),
+            "Alimentação",
+            "Uber",
+            0);
 
     assertThat(primeira).isEqualTo(segunda);
     assertThat(primeira).hasSize(64); // SHA-256 hex
@@ -35,16 +45,41 @@ class DeduplicadorTest {
     BigDecimal valor = new BigDecimal("123.45");
     String categoria = "Alimentação";
 
-    String base = Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data, valor, categoria);
+    String base = Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data, valor, categoria, "Uber", 0);
 
-    assertThat(Deduplicador.gerarChaveDedupe("RECEITA", data, valor, categoria)).isNotEqualTo(base);
-    assertThat(Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data.plusDays(1), valor, categoria))
+    assertThat(Deduplicador.gerarChaveDedupe("RECEITA", data, valor, categoria, "Uber", 0))
         .isNotEqualTo(base);
     assertThat(
             Deduplicador.gerarChaveDedupe(
-                "DESPESA_PAGA", data, new BigDecimal("123.46"), categoria))
+                "DESPESA_PAGA", data.plusDays(1), valor, categoria, "Uber", 0))
         .isNotEqualTo(base);
-    assertThat(Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data, valor, "Transporte"))
+    assertThat(
+            Deduplicador.gerarChaveDedupe(
+                "DESPESA_PAGA", data, new BigDecimal("123.46"), categoria, "Uber", 0))
+        .isNotEqualTo(base);
+    assertThat(Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data, valor, "Transporte", "Uber", 0))
+        .isNotEqualTo(base);
+    assertThat(Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data, valor, categoria, "99", 0))
+        .isNotEqualTo(base);
+    assertThat(Deduplicador.gerarChaveDedupe("DESPESA_PAGA", data, valor, categoria, "Uber", 1))
+        .isNotEqualTo(base);
+  }
+
+  @Test
+  @DisplayName(
+      "descricao diferente muda chave; mesma descricao com ocorrencia diferente muda chave")
+  void descricaoEOcorrenciaAfetamChave() {
+    LocalDate data = LocalDate.of(2026, 11, 3);
+    String base =
+        Deduplicador.gerarChaveDedupe(
+            "DESPESA_PAGA", data, new BigDecimal("15.00"), "Transporte", "Uber", 0);
+    assertThat(
+            Deduplicador.gerarChaveDedupe(
+                "DESPESA_PAGA", data, new BigDecimal("15.00"), "Transporte", "Uber *TRIP", 0))
+        .isNotEqualTo(base);
+    assertThat(
+            Deduplicador.gerarChaveDedupe(
+                "DESPESA_PAGA", data, new BigDecimal("15.00"), "Transporte", "Uber", 1))
         .isNotEqualTo(base);
   }
 
@@ -69,6 +104,26 @@ class DeduplicadorTest {
             "DESPESA_PAGA", data, new BigDecimal("100.00"), "Alimentação");
 
     assertThat(valorInteiro).isEqualTo(valorDuasCasas);
+  }
+
+  @Test
+  @DisplayName("chave legada de 4 campos continua reconhecendo dados antigos")
+  void chaveLegadaContinuaCompativel() {
+    LocalDate data = LocalDate.of(2026, 11, 3);
+    BigDecimal valor = new BigDecimal("123.45");
+    String legada = Deduplicador.gerarChaveDedupeLegada("SAIDA", data, valor, "Alimentação");
+
+    assertThat(Deduplicador.gerarChaveDedupe("SAIDA", data, valor, "Alimentação"))
+        .isEqualTo(legada)
+        .isNotEqualTo(
+            Deduplicador.gerarChaveDedupe("SAIDA", data, valor, "Alimentação", "Uber", 0));
+
+    ImportacaoItem existente = item("DESPESA_PAGA", "2026-11-03", "123.45", "Alimentação");
+    existente.setChaveDedupe(legada);
+    ImportacaoItem candidato = item("DESPESA_PAGA", "2026-11-03", "123.45", "Alimentação");
+
+    assertThat(Deduplicador.ehDuplicado(candidato, Deduplicador.chavesDe(List.of(existente))))
+        .isTrue();
   }
 
   @Test
@@ -158,6 +213,7 @@ class DeduplicadorTest {
     item.setData(LocalDate.parse(data));
     item.setValor(new BigDecimal(valor));
     item.setCategoriaNome(categoria);
+    item.setDescricao(categoria);
     item.setOrigem("EXTRATO");
     return item;
   }

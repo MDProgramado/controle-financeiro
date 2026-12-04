@@ -108,18 +108,25 @@ public class AnalisadorConsolidado {
   private void detetarDuplicidade(List<ImportacaoItem> itens, List<Alerta> alertas) {
     Map<String, List<ImportacaoItem>> grupos = new LinkedHashMap<>();
     for (ImportacaoItem item : itens) {
+      // A ocorrencia faz parte da chave gravada; para alertar repeticao no mesmo documento,
+      // agrupa pela chave base (ocorrencia 0), ignorando o contador.
       String chave =
           Deduplicador.gerarChaveDedupe(
-              item.getTipo(), item.getData(), item.getValor(), item.getDescricao());
+              item.getTipo(),
+              item.getData(),
+              item.getValor(),
+              item.getCategoriaNome(),
+              item.getDescricao(),
+              0);
       grupos.computeIfAbsent(chave, k -> new ArrayList<>()).add(item);
     }
     for (List<ImportacaoItem> grupo : grupos.values()) {
       if (grupo.size() > 1) {
         ImportacaoItem primeiro = grupo.get(0);
         String mensagem =
-            "Item repetido no documento: \"%s\" (%s) aparece %d vezes"
+            "%d ocorrências do item \"%s\" (%s) no mesmo documento; confira antes de confirmar"
                 .formatted(
-                    primeiro.getDescricao(), primeiro.getValor().toPlainString(), grupo.size());
+                    grupo.size(), primeiro.getDescricao(), primeiro.getValor().toPlainString());
         alertas.add(new Alerta("DUPLICIDADE", "ALTA", mensagem));
         for (int i = 1; i < grupo.size(); i++) {
           ImportacaoItem repetido = grupo.get(i);
