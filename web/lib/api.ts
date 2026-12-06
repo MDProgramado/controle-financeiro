@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { urlApiServidor } from "./api-url";
 import { API_TIMEOUT_MS } from "./bff-helpers";
+import { idValido } from "./ids";
 import type { ValorMonetario } from "./money";
 import { resultadoErroLote, type ResultadoCriacaoLote } from "./lancamentos";
 import type { Grupo503020 } from "./grupos-503020";
@@ -216,6 +217,7 @@ export async function editarLancamento(
   id: number,
   request: LancamentoRequest,
 ): Promise<LancamentoData | null> {
+  if (!idValido(id)) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get("sess")?.value;
   if (!token) return null;
@@ -334,6 +336,7 @@ export async function chatComIA(
 
 /** DELETE /api/lancamentos/{id} — exclui lançamento. Retorna true se 204. */
 export async function excluirLancamento(id: number): Promise<boolean> {
+  if (!idValido(id)) return false;
   const cookieStore = await cookies();
   const token = cookieStore.get("sess")?.value;
   if (!token) return false;
@@ -424,6 +427,7 @@ export async function editarCategoria(
   id: number,
   request: CategoriaRequest,
 ): Promise<CategoriaData | null> {
+  if (!idValido(id)) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get("sess")?.value;
   if (!token) return null;
@@ -449,6 +453,7 @@ export async function editarCategoria(
 
 /** DELETE /api/categorias/{id} — desativa categoria (soft delete, ADMIN-only no backend). Retorna true se 204. */
 export async function desativarCategoria(id: number): Promise<boolean> {
+  if (!idValido(id)) return false;
   const cookieStore = await cookies();
   const token = cookieStore.get("sess")?.value;
   if (!token) return false;
@@ -498,6 +503,7 @@ export async function salvarGrupo503020(
   categoriaId: number,
   grupo: Grupo503020,
 ): Promise<CategoriaGrupo503020Data | null> {
+  if (!idValido(categoriaId)) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get("sess")?.value;
   if (!token) return null;

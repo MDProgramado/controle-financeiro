@@ -3,7 +3,7 @@ import { extrairToken, googleFalha, motivoFalhaApi, motivoFalhaApi401 } from "..
 import { googleClientId, googleOAuthHabilitado } from "../lib/google-oauth-config";
 import { CHAVE_REGISTROS_RATE_LIMIT, limitarPorIp, verificarLimite } from "../lib/rate-limit";
 import { urlApiServidor } from "../lib/api-url";
-import { cabecalhosSeguranca } from "../next.config";
+import { cabecalhosSeguranca, politicaCsp } from "../next.config";
 
 function requisicao(headers: Record<string, string> = {}) {
   return { headers: new Headers(headers) } as Parameters<typeof limitarPorIp>[0];
@@ -304,5 +304,35 @@ test("next.config expõe cabeçalhos de segurança sem iniciar servidor", async 
     "camera=(), microphone=(), geolocation=()",
   );
   expect(valores.get("strict-transport-security")).toContain("max-age=");
-  expect(valores.has("content-security-policy")).toBe(false);
+  expect(valores.get("content-security-policy")).toBe(politicaCsp(false));
+});
+
+test("CSP de produção só aceita a própria origem e não libera eval", () => {
+  const diretivas = new Map(
+    politicaCsp(false)
+      .split("; ")
+      .map((diretiva) => {
+        const [nome, ...fontes] = diretiva.split(" ");
+        return [nome, fontes.join(" ")];
+      }),
+  );
+
+  expect(Object.fromEntries(diretivas)).toEqual({
+    "default-src": "'self'",
+    "script-src": "'self' 'unsafe-inline'",
+    "style-src": "'self' 'unsafe-inline'",
+    "img-src": "'self' data:",
+    "font-src": "'self'",
+    "connect-src": "'self'",
+    "object-src": "'none'",
+    "frame-src": "'none'",
+    "base-uri": "'self'",
+    "form-action": "'self'",
+    "frame-ancestors": "'none'",
+  });
+});
+
+test("CSP de desenvolvimento libera só o que o next dev precisa", () => {
+  expect(politicaCsp(true)).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval';");
+  expect(politicaCsp(true)).toContain("connect-src 'self' ws: wss:;");
 });

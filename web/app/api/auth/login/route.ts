@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { urlApiServidor } from "@/lib/api-url";
 import { verificarLimite } from "@/lib/rate-limit";
 import { extrairToken } from "@/lib/auth-bff";
+import { exigirMesmaOrigem } from "@/lib/origem";
 import { setSessionCookie } from "@/lib/session";
 
 const MSG_CREDENCIAIS = "E-mail ou senha inválidos";
@@ -17,6 +18,10 @@ const JANELA_MS = 60_000;
  * token somente para este route handler, que o grava no cookie httpOnly "sess".
  */
 export async function POST(request: NextRequest) {
+  // Antes do limite: outro site não gasta as tentativas do usuário.
+  const recusa = exigirMesmaOrigem(request);
+  if (recusa) return recusa;
+
   const limite = verificarLimite(request, "login", LIMITE_MINUTO, JANELA_MS);
   if (limite.excedeu) {
     const segundos = Math.max(1, Math.ceil((limite.reiniciaEm - Date.now()) / 1000));

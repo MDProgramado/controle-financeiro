@@ -2,6 +2,7 @@
 
 import type { SessionUser } from "@/lib/api";
 import { encaminharParaApi } from "@/lib/bff";
+import { idValido } from "@/lib/ids";
 import {
   podeEditarUsuario,
   type RoleUsuario,
@@ -20,10 +21,6 @@ function falha(mensagem: string): ResultadoAcaoUsuario {
 
 function roleValida(role: string): role is RoleUsuario {
   return role === "ADMIN" || role === "USER";
-}
-
-function idValido(id: number): boolean {
-  return Number.isSafeInteger(id) && id > 0;
 }
 
 async function mensagemErro(resposta: Response): Promise<string> {
