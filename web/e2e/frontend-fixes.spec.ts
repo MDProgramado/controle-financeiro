@@ -208,6 +208,9 @@ test("descreve sucesso parcial sem afirmar que nada foi gravado", () => {
   expect(
     descreverResultadoConfirmacao({ lancamentos: 2, contas: 1, falhas: 0 }).titulo,
   ).toBe("Importação confirmada");
+  const repetida = descreverResultadoConfirmacao({ lancamentos: 0, contas: 0, falhas: 0 });
+  expect(repetida.titulo).toBe("Importação confirmada");
+  expect(repetida.descricao).toContain("já estavam gravados");
   const parcial = descreverResultadoConfirmacao({
     lancamentos: 2,
     contas: 0,
