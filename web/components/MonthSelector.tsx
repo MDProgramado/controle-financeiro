@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { mesAtualSP } from "@/lib/datas";
 
 /**
  * Seletor de mês: input type="month" + setas ‹ › para navegar mês anterior/
@@ -25,8 +26,7 @@ function adicionarMeses(mesIso: string, delta: number): string {
   const mes = Number(mesStr);
 
   if (!ano || !mes) {
-    const hoje = new Date();
-    return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+    return mesAtualSP();
   }
 
   const data = new Date(ano, mes - 1 + delta, 1);

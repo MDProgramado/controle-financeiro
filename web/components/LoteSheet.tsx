@@ -14,6 +14,7 @@ import { SelectValue } from "@/components/ui/select"
 import { SelectContent } from "@/components/ui/select"
 import { SelectItem } from "@/components/ui/select"
 import { Spinner } from "@/components/Spinner"
+import { hojeSP } from "@/lib/datas"
 import { normalizarValorParaApi, validarValorLote } from "@/lib/money"
 import type { ResultadoCriacaoLote } from "@/lib/lancamentos"
 import { LinhaLote as LinhaLoteRow } from "@/components/LoteLinha"
@@ -80,7 +81,7 @@ export function LoteSheet({
       categoriaId: null,
       tipo: "ENTRADA",
       valor: "",
-      data: new Date().toISOString().split("T")[0],
+      data: hojeSP(),
       descricao: "",
     },
   ])
@@ -154,7 +155,7 @@ export function LoteSheet({
         categoriaId: null,
         tipo: "ENTRADA",
         valor: "",
-        data: new Date().toISOString().split("T")[0],
+        data: hojeSP(),
         descricao: "",
       },
     ])

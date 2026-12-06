@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { hojeSP, mesAtualSP } from "../lib/datas";
 
 function variavelObrigatoria(nome: string): string {
   const valor = process.env[nome];
@@ -10,9 +11,8 @@ function variavelObrigatoria(nome: string): string {
 
 export const EMAIL = variavelObrigatoria("E2E_EMAIL");
 export const SENHA = variavelObrigatoria("E2E_SENHA");
-export const MES_ATUAL =
-  process.env.E2E_MES ?? new Date().toISOString().slice(0, 7);
-export const HOJE = new Date().toISOString().slice(0, 10);
+export const MES_ATUAL = process.env.E2E_MES ?? mesAtualSP();
+export const HOJE = hojeSP();
 
 export async function login(page: Page): Promise<void> {
   await page.goto("/login");
