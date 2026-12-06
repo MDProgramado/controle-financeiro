@@ -4,6 +4,7 @@ import { Plus, ArrowUpRight, Sparkles, ShieldCheck, AlertTriangle } from "lucide
 import { getMe, getDashboard } from "@/lib/api";
 import { centavosAssinadosDeString, type ValorMonetario } from "@/lib/money";
 import { progressoPercentual } from "@/lib/format";
+import { mesOuAtual } from "@/lib/datas";
 import {
   Sidebar,
   SidebarContent,
@@ -45,13 +46,7 @@ export default async function Home({ searchParams }: PageProps) {
 
   const sp = await searchParams;
 
-  const mesSelecionado = Array.isArray(sp.mes) ? sp.mes[0] : sp.mes;
-  // "?mes=abc" ou "2026-13" cai no mês atual em vez de virar erro (ou logout).
-  const mesValido =
-    mesSelecionado && /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(mesSelecionado)
-      ? mesSelecionado
-      : new Date().toISOString().slice(0, 7);
-  const [anoStr, mesStr] = mesValido.split("-");
+  const [anoStr, mesStr] = mesOuAtual(sp.mes).split("-");
   const ano = parseInt(anoStr, 10);
   const mes = parseInt(mesStr, 10);
 

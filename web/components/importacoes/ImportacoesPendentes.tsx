@@ -12,6 +12,7 @@ import {
   type ImportacaoHistorico,
   type ImportacaoHistoricoResumo,
 } from "@/lib/api-client"
+import { hojeSP } from "@/lib/datas"
 import { formatarDataIso, rotuloOrigem } from "@/components/importacoes/ImportacaoTipos"
 
 /**
@@ -157,7 +158,7 @@ export function ImportacoesPendentes({
                         {rotuloOrigem(importacao.tipoDocumento)}
                       </td>
                       <td className="p-4 text-sm text-muted-foreground tabular-nums">
-                        {formatarDataIso(importacao.criadoEm)}
+                        {formatarDataIso(hojeSP(new Date(importacao.criadoEm)))}
                       </td>
                       <td className="p-4">
                         <Badge variant={estado.variant}>{estado.texto}</Badge>
@@ -213,7 +214,7 @@ export function ImportacoesPendentes({
                       <Badge variant={estado.variant}>{estado.texto}</Badge>
                     </div>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {formatarDataIso(importacao.criadoEm)}
+                      {formatarDataIso(hojeSP(new Date(importacao.criadoEm)))}
                     </span>
                   </div>
                   {pendente && (

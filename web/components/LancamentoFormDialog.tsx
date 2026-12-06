@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { hojeSP } from "@/lib/datas";
 import { validarValorLote } from "@/lib/money";
 import {
   Dialog,
@@ -48,6 +49,9 @@ export interface LancamentoParaEdicao {
   data: string;
 }
 
+// A CSP não libera eval: sem isto o zod testa `new Function` e suja o console com uma violação.
+z.config({ jitless: true });
+
 const lancamentoSchema = z.object({
   descricao: z.string().min(2, "Informe uma descrição com pelo menos 2 caracteres."),
   valor: z
@@ -90,7 +94,7 @@ export function LancamentoFormDialog({
       valor: "",
       tipo: "SAIDA",
       categoriaId: "",
-      data: new Date().toISOString().slice(0, 10),
+      data: hojeSP(),
     },
   });
 
@@ -120,7 +124,7 @@ export function LancamentoFormDialog({
         valor: "",
         tipo: "SAIDA",
         categoriaId: "",
-        data: new Date().toISOString().slice(0, 10),
+        data: hojeSP(),
       });
     }
   }, [isOpen, lancamento, reset]);

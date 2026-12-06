@@ -1,6 +1,7 @@
-import { cookies } from "next/headers";
+import { cookies, headers as cabecalhosDaRequisicao } from "next/headers";
 import { urlApiServidor } from "./api-url";
 import { API_TIMEOUT_MS, respostaErroBff, urlApiSegura } from "./bff-helpers";
+import { exigirMesmaOrigem } from "./origem";
 
 type EncaminharOptions = {
   method?: string;
@@ -16,6 +17,13 @@ export async function encaminharParaApi(
   caminho: string,
   options: EncaminharOptions = {},
 ): Promise<Response> {
+  // Ponto único: toda rota BFF que altera dados passa por aqui (login e logout checam na rota).
+  const metodo = options.method ?? "GET";
+  if (metodo !== "GET") {
+    const recusa = exigirMesmaOrigem({ headers: await cabecalhosDaRequisicao() });
+    if (recusa) return recusa;
+  }
+
   const caminhoSeguro = urlApiSegura(caminho);
   if (!caminhoSeguro) {
     return respostaErroBff(403, "Rota não permitida");
@@ -54,7 +62,7 @@ export async function encaminharParaApi(
     }
 
     const resposta = await fetch(url, {
-      method: options.method ?? "GET",
+      method: metodo,
       headers: { ...headers, ...options.headers },
       body: options.body,
       signal: AbortSignal.timeout(options.timeoutMs ?? API_TIMEOUT_MS),
