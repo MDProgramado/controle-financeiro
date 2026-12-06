@@ -49,6 +49,9 @@ export interface LancamentoParaEdicao {
   data: string;
 }
 
+// A CSP não libera eval: sem isto o zod testa `new Function` e suja o console com uma violação.
+z.config({ jitless: true });
+
 const lancamentoSchema = z.object({
   descricao: z.string().min(2, "Informe uma descrição com pelo menos 2 caracteres."),
   valor: z
