@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { hojeSP } from "@/lib/datas";
 import { validarValorLote } from "@/lib/money";
 import {
   Dialog,
@@ -90,7 +91,7 @@ export function LancamentoFormDialog({
       valor: "",
       tipo: "SAIDA",
       categoriaId: "",
-      data: new Date().toISOString().slice(0, 10),
+      data: hojeSP(),
     },
   });
 
@@ -120,7 +121,7 @@ export function LancamentoFormDialog({
         valor: "",
         tipo: "SAIDA",
         categoriaId: "",
-        data: new Date().toISOString().slice(0, 10),
+        data: hojeSP(),
       });
     }
   }, [isOpen, lancamento, reset]);
