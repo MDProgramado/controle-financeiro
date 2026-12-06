@@ -3,6 +3,7 @@ package com.controlefinanceiro.helpdesk;
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.TicketNaoEncontradoException;
 import com.controlefinanceiro.common.UsuarioContext;
+import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.empresa.Empresa;
 import com.controlefinanceiro.usuario.Usuario;
 import java.util.List;
@@ -147,10 +148,10 @@ public class HelpdeskService {
 
   private void validarTexto(String valor, String nome, int tamanhoMaximo) {
     if (valor == null || valor.isBlank()) {
-      throw new IllegalArgumentException(nome + " é obrigatório");
+      throw new ValidacaoException(nome + " é obrigatório");
     }
     if (valor.length() > tamanhoMaximo) {
-      throw new IllegalArgumentException(nome + " excede " + tamanhoMaximo + " caracteres");
+      throw new ValidacaoException(nome + " excede " + tamanhoMaximo + " caracteres");
     }
   }
 

@@ -2,6 +2,7 @@ package com.controlefinanceiro.lancamento;
 
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.UsuarioContext;
+import com.controlefinanceiro.common.ValidacaoException;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -68,7 +69,7 @@ public class LancamentoController {
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "50") int size) {
     if (page < 0) {
-      throw new IllegalArgumentException("page deve ser maior ou igual a zero");
+      throw new ValidacaoException("page deve ser maior ou igual a zero");
     }
     return ResponseEntity.ok(
         lancamentoService.listar(

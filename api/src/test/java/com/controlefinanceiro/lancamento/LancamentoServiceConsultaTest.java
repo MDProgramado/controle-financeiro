@@ -98,6 +98,26 @@ class LancamentoServiceConsultaTest {
   }
 
   @Test
+  @DisplayName("listar com ano, mês, página ou tamanho inválido é erro de validação (400)")
+  void listarComParametrosInvalidos() {
+    assertValidacao(2026, 13, 0, 50, "mês");
+    assertValidacao(2026, 0, 0, 50, "mês");
+    assertValidacao(null, 13, 0, 50, "mês");
+    assertValidacao(1899, 1, 0, 50, "ano");
+    assertValidacao(Integer.MAX_VALUE, null, 0, 50, "ano");
+    assertValidacao(2026, 11, -1, 50, "page");
+    assertValidacao(2026, 11, 0, 0, "size");
+    assertValidacao(2026, 11, Integer.MAX_VALUE, 100, "page");
+    org.mockito.Mockito.verifyNoInteractions(lancamentos);
+  }
+
+  private void assertValidacao(Integer ano, Integer mes, int pagina, int tamanho, String campo) {
+    assertThatThrownBy(() -> service.listar(1L, 7L, ano, mes, null, null, pagina, tamanho))
+        .isInstanceOf(com.controlefinanceiro.common.ValidacaoException.class)
+        .hasMessageContaining(campo);
+  }
+
+  @Test
   @DisplayName("lançamento inexistente gera LancamentoNaoEncontradoException")
   void buscouInexistente() {
     when(lancamentos.findByIdAndEmpresaIdAndUsuarioId(99L, 1L, 7L)).thenReturn(Optional.empty());

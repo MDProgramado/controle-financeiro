@@ -2,6 +2,7 @@ package com.controlefinanceiro.lancamento;
 
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -19,4 +20,4 @@ public record LancamentoRequest(
     @NotNull String tipo,
     @NotNull @Digits(integer = 12, fraction = 2) BigDecimal valor,
     @NotNull LocalDate data,
-    String descricao) {}
+    @Size(max = 200, message = "deve ter no máximo 200 caracteres") String descricao) {}

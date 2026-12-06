@@ -387,6 +387,25 @@ class ImportacaoConfirmacaoTest {
   }
 
   @Test
+  @DisplayName("erro do banco na linha vira mensagem genérica, com o índice (LOT-02)")
+  void erroInternoNaLinhaNaoVaza() {
+    prepararDocumento(100L, List.of(item(12L, "DESPESA_PAGA", "Alimentação", "45.00", "EXTRATO")));
+    when(lancamentoRepository.save(any(Lancamento.class)))
+        .thenThrow(
+            new org.springframework.dao.DataIntegrityViolationException(
+                "duplicate key Key (chave_dedupe)=(abc)"));
+
+    assertThatThrownBy(
+            () ->
+                service.confirmar(
+                    100L,
+                    new ConfirmarRequest(
+                        List.of(new ConfirmarRequest.ConfirmarItem(12L, true, null)))))
+        .isInstanceOf(LinhaInvalidaException.class)
+        .hasMessage("Linha 0 inválida: não foi possível gravar esta linha");
+  }
+
+  @Test
   @DisplayName("categoria não resolvida (nula) → LinhaInvalidaException")
   void categoriaNaoResolvidaLanca() {
     ImportacaoItem semCategoria = item(14L, "DESPESA_PAGA", null, "45.00", "EXTRATO");

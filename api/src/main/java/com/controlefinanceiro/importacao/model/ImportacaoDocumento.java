@@ -18,7 +18,7 @@ import java.time.OffsetDateTime;
  * Entidade da tabela importacao_documento (fase 5).
  *
  * <p>R3: empresa via {@link Empresa}, nunca de body. O texto bruto do PDF nunca é persistido (LGPD)
- * â€” ficam apenas hash, metadados e o resultado estruturado.
+ * — ficam apenas hash, metadados e o resultado estruturado.
  */
 @Entity
 @Table(name = "importacao_documento")

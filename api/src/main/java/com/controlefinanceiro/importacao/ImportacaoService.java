@@ -7,6 +7,7 @@ import com.controlefinanceiro.common.LogRedacao;
 import com.controlefinanceiro.common.ServicoIaIndisponivelException;
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.UsuarioContext;
+import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.conta.ContaAPagar;
 import com.controlefinanceiro.conta.ContaAPagarRepository;
 import com.controlefinanceiro.conta.FaturaCartao;
@@ -69,6 +70,8 @@ public class ImportacaoService {
 
   /** Limite de arquivos por lote (protege a cota de 50 req/dia dos modelos :free, D-19). */
   private static final int MAXIMO_ARQUIVOS = 10;
+
+  private static final int MAXIMO_NOME_ARQUIVO = 255;
 
   private final PdfTextoExtractor pdfTextoExtractor;
   private final IaExtracaoService iaExtracaoService;
@@ -514,7 +517,7 @@ public class ImportacaoService {
               importados++;
             } catch (RuntimeException ex) {
               // LOT-02: índice base 0 da linha que falhou + rollback total da transação.
-              throw new LinhaInvalidaException(i, ex.getMessage());
+              throw LinhaInvalidaException.de(i, ex);
             }
           }
 
@@ -542,10 +545,10 @@ public class ImportacaoService {
       ImportacaoFatura faturaStaging) {
 
     if (item.getValor() == null || item.getValor().signum() <= 0) {
-      throw new IllegalArgumentException("valor do item deve ser positivo");
+      throw new ValidacaoException("valor do item deve ser positivo");
     }
     if (item.getData() == null) {
-      throw new IllegalArgumentException("data do item é obrigatória");
+      throw new ValidacaoException("data do item é obrigatória");
     }
 
     String tipoCategoria = mapeadorCategoria.tipoCategoria(item.getTipo());
@@ -562,7 +565,7 @@ public class ImportacaoService {
       categoriaId = remapeado.categoriaId();
     }
     if (categoriaId == null) {
-      throw new IllegalArgumentException(
+      throw new ValidacaoException(
           "categoria não resolvida para '%s' — escolha uma categoria na confirmação"
               .formatted(item.getCategoriaNome()));
     }
@@ -573,10 +576,10 @@ public class ImportacaoService {
             .findByIdAndEmpresaId(categoriaIdResolvida, documento.getEmpresa().getId())
             .orElseThrow(
                 () ->
-                    new IllegalArgumentException(
+                    new ValidacaoException(
                         "categoria %d não encontrada na empresa".formatted(categoriaIdResolvida)));
     if (!tipoCategoria.equals(categoria.getTipo())) {
-      throw new IllegalArgumentException(
+      throw new ValidacaoException(
           "categoria '%s' é do tipo %s, incompatível com item do tipo %s"
               .formatted(categoria.getNome(), categoria.getTipo(), tipoCategoria));
     }
@@ -955,7 +958,7 @@ public class ImportacaoService {
     ImportacaoDocumento documento = new ImportacaoDocumento();
     documento.setEmpresa(usuario.getEmpresa());
     documento.setUsuario(usuario);
-    documento.setNomeArquivo(nome);
+    documento.setNomeArquivo(nomeParaColuna(nome));
     documento.setTipoDocumento(tipoDocumento != null ? tipoDocumento : "EXTRATO");
     documento.setHashSha256(hash);
     documento.setTamanhoBytes(tamanho);
@@ -1079,6 +1082,18 @@ public class ImportacaoService {
   private String nomeDoArquivo(MultipartFile arquivo) {
     String original = arquivo.getOriginalFilename();
     return original != null && !original.isBlank() ? original : "documento.pdf";
+  }
+
+  /** A coluna nome_arquivo é VARCHAR(255); o corte não parte um par surrogate (emoji). */
+  private static String nomeParaColuna(String nome) {
+    if (nome.length() <= MAXIMO_NOME_ARQUIVO) {
+      return nome;
+    }
+    int fim = MAXIMO_NOME_ARQUIVO;
+    if (Character.isHighSurrogate(nome.charAt(fim - 1))) {
+      fim--;
+    }
+    return nome.substring(0, fim);
   }
 
   private Usuario usuario(Long empresaId, Long usuarioId) {

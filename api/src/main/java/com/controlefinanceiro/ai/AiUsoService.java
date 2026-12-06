@@ -1,5 +1,6 @@
 package com.controlefinanceiro.ai;
 
+import com.controlefinanceiro.common.ValidacaoException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -49,11 +50,10 @@ public class AiUsoService {
   /** Relatório do período, sempre da empresa do JWT (o chamador passa o tenant do token). */
   public RelatorioUso relatorio(Long empresaId, LocalDate de, LocalDate ate) {
     if (de == null || ate == null || ate.isBefore(de)) {
-      throw new IllegalArgumentException(
-          "Período inválido: 'de' deve ser anterior ou igual a 'ate'");
+      throw new ValidacaoException("Período inválido: 'de' deve ser anterior ou igual a 'ate'");
     }
     if (ChronoUnit.DAYS.between(de, ate) > MAX_DIAS_CONSULTA) {
-      throw new IllegalArgumentException("Período máximo de consulta: 366 dias");
+      throw new ValidacaoException("Período máximo de consulta: 366 dias");
     }
     List<AiUsoRepository.UsoPorDia> linhas = repository.porDiaEUsuario(empresaId, de, ate);
     long entrada = 0;

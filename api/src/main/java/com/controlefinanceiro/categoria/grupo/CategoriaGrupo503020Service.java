@@ -4,6 +4,7 @@ import com.controlefinanceiro.categoria.Categoria;
 import com.controlefinanceiro.categoria.CategoriaRepository;
 import com.controlefinanceiro.common.CategoriaNaoEncontradaException;
 import com.controlefinanceiro.common.CategoriaTipoIncompativelException;
+import com.controlefinanceiro.common.ValidacaoException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,7 +91,7 @@ public class CategoriaGrupo503020Service {
 
   private void validarGrupo(String grupo) {
     if (!GRUPOS.contains(grupo)) {
-      throw new IllegalArgumentException("Grupo inválido. Use NECESSIDADE, DESEJO ou FUTURO.");
+      throw new ValidacaoException("Grupo inválido. Use NECESSIDADE, DESEJO ou FUTURO.");
     }
   }
 }

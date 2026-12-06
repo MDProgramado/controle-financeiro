@@ -13,6 +13,11 @@ spring:
     url: ${SPRING_DATASOURCE_URL:}
     username: ${SPRING_DATASOURCE_USERNAME:}
     password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      data-source-properties:
+        # O "Detail: Key (email)=(...)" do Postgres traz dado pessoal e o próprio Hibernate loga a
+        # mensagem do driver. Assim ele não entra em nenhuma mensagem de exceção.
+        logServerErrorDetail: "false"
   jpa:
     # Flyway é dono do schema; Hibernate não toca no schema
     hibernate:

@@ -18,6 +18,26 @@ public class LinhaInvalidaException extends RuntimeException {
     this.indiceLinha = indiceLinha;
   }
 
+  private LinhaInvalidaException(int indiceLinha, String mensagem, Throwable causa) {
+    this(indiceLinha, mensagem);
+    initCause(causa);
+  }
+
+  /**
+   * Embrulha a falha de uma linha. Só mensagem de validação de domínio chega ao usuário; qualquer
+   * outra (banco, Hibernate, NPE) vira texto genérico e fica como causa, para o log.
+   */
+  public static LinhaInvalidaException de(int indiceLinha, RuntimeException falha) {
+    if (falha instanceof ValidacaoException
+        || falha instanceof MonetarioException
+        || falha instanceof CategoriaTipoIncompativelException
+        || falha instanceof CategoriaNaoEncontradaException
+        || falha instanceof NaoAutorizadoException) {
+      return new LinhaInvalidaException(indiceLinha, falha.getMessage());
+    }
+    return new LinhaInvalidaException(indiceLinha, "não foi possível gravar esta linha", falha);
+  }
+
   /**
    * @return índice base 0 da linha inválida no lote.
    */
