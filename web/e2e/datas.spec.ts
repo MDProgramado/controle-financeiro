@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { hojeSP, mesAtualSP, mesOuAtual } from "../lib/datas";
+import { dataValida, hojeSP,mesAtualSP, mesOuAtual } from "../lib/datas";
 
 // 23:30 de 15/07/2026 em São Paulo; em UTC já é dia 16.
 const NOITE = new Date("2026-07-15T23:30:00-03:00");
@@ -53,6 +53,29 @@ test("mês ausente ou inválido cai no mês atual de São Paulo", () => {
     expect(mesOuAtual(invalido, FIM_DO_ANO)).toBe("2026-12");
   }
   expect(mesOuAtual([], FIM_DO_ANO)).toBe("2026-12");
+});
+
+test("data de filtro precisa existir no calendário", () => {
+  for (const data of ["2026-02-28", "2028-02-29", "2000-02-29", "2026-04-30", "2026-12-31"]) {
+    expect(dataValida(data), data).toBe(true);
+  }
+  for (const data of [
+    undefined,
+    "",
+    "abc",
+    "2026-02-29",
+    "2026-02-31",
+    "1900-02-29",
+    "2026-04-31",
+    "2026-00-10",
+    "2026-13-01",
+    "2026-01-00",
+    "2026-1-1",
+    "2026-01-01\n",
+    "2026-01-01T00:00",
+  ]) {
+    expect(dataValida(data), data).toBe(false);
+  }
 });
 
 test("telas não calculam data de negócio em UTC", () => {

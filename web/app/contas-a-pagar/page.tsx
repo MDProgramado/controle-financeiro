@@ -3,9 +3,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Receipt } from "lucide-react";
-import { getMe } from "@/lib/api";
-import { urlApiServidor } from "@/lib/api-url";
-import { API_TIMEOUT_MS } from "@/lib/bff-helpers";
+import { buscarNaApi, getMe } from "@/lib/api";
+import { dataValida } from "@/lib/datas";
 import {
   Sidebar,
   SidebarContent,
@@ -24,18 +23,9 @@ type FiltrosContas = {
   vencimentoAte?: string;
 };
 
-type ResultadoContas = {
-  contas: ContaAPagarItem[];
-  erro: string | null;
-};
-
 function valorUnico(params: ParamsBusca, chave: string): string | undefined {
   const valor = params[chave];
   return Array.isArray(valor) ? valor[0] : valor;
-}
-
-function dataValida(valor: string | undefined): valor is string {
-  return !!valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(valor));
 }
 
 function filtrosDaBusca(params: ParamsBusca): FiltrosContas {
@@ -50,69 +40,25 @@ function filtrosDaBusca(params: ParamsBusca): FiltrosContas {
   };
 }
 
-async function getContasAPagar(filtros: FiltrosContas): Promise<ResultadoContas> {
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) {
-    return { contas: [], erro: "API não configurada." };
-  }
+async function getContasAPagar(filtros: FiltrosContas): Promise<ContaAPagarItem[] | null> {
+  const token = (await cookies()).get("sess")?.value;
 
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) {
-    return { contas: [], erro: "Sessão expirada. Entre novamente." };
-  }
+  const params = new URLSearchParams();
+  if (filtros.pago !== undefined) params.set("pago", String(filtros.pago));
+  if (filtros.vencimentoDe) params.set("vencimentoDe", filtros.vencimentoDe);
+  if (filtros.vencimentoAte) params.set("vencimentoAte", filtros.vencimentoAte);
 
-  const url = new URL("/api/contas-a-pagar", apiUrl);
-  if (filtros.pago !== undefined) url.searchParams.set("pago", String(filtros.pago));
-  if (filtros.vencimentoDe) url.searchParams.set("vencimentoDe", filtros.vencimentoDe);
-  if (filtros.vencimentoAte) url.searchParams.set("vencimentoAte", filtros.vencimentoAte);
-
-  try {
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(API_TIMEOUT_MS),
-    });
-
-    if (!res.ok) {
-      let detalhe: string | undefined;
-      try {
-        const corpo = (await res.json()) as { detail?: string; erro?: string };
-        detalhe = corpo.detail ?? corpo.erro;
-      } catch {
-        detalhe = undefined;
-      }
-      const erro =
-        res.status === 401
-          ? "Sessão expirada. Entre novamente."
-          : res.status >= 502
-          ? "Não foi possível consultar as contas a pagar."
-          : detalhe ?? "Não foi possível carregar as contas a pagar.";
-      return { contas: [], erro };
-    }
-
-    return { contas: (await res.json()) as ContaAPagarItem[], erro: null };
-  } catch {
-    return { contas: [], erro: "Não foi possível consultar as contas a pagar." };
-  }
+  return buscarNaApi(`/api/contas-a-pagar?${params}`, token);
 }
 
 async function ListaContasAPagar({ searchParams }: { searchParams: Promise<ParamsBusca> }) {
-  const { contas, erro } = await getContasAPagar(filtrosDaBusca(await searchParams));
+  const contas = await getContasAPagar(filtrosDaBusca(await searchParams));
+  // null é só sessão inválida (expirou entre as chamadas); API fora do ar lança e cai no error.tsx.
+  if (!contas) {
+    redirect("/login?expirada=1");
+  }
 
-  return (
-    <div className="space-y-4">
-      {erro && (
-        <p
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {erro}
-        </p>
-      )}
-      <ContasAPagarClient contasIniciais={contas} />
-    </div>
-  );
+  return <ContasAPagarClient contasIniciais={contas} />;
 }
 
 export default async function ContasAPagarPage({

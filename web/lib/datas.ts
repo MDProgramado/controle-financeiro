@@ -22,6 +22,16 @@ export function mesAtualSP(agora: Date = new Date()): string {
   return hojeSP(agora).slice(0, 7);
 }
 
+/** "YYYY-MM-DD" que existe no calendário. Date.parse não serve: aceita 2026-02-31 (vira março). */
+export function dataValida(valor: string | undefined): valor is string {
+  const partes = valor && /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (!partes) return false;
+  const [ano, mes, dia] = partes.slice(1).map(Number);
+  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+  const diasNoMes = [31, bissexto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1];
+  return diasNoMes !== undefined && dia >= 1 && dia <= diasNoMes;
+}
+
 /** Parâmetro ?mes da URL: "abc" ou "2026-13" cai no mês atual em vez de virar erro. */
 export function mesOuAtual(
   valor: string | string[] | undefined,

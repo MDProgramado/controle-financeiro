@@ -1,11 +1,17 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
+import { ApiIndisponivelError } from "./api-erro";
 import { urlApiServidor } from "./api-url";
 import { API_TIMEOUT_MS } from "./bff-helpers";
 import { idValido } from "./ids";
 import type { ValorMonetario } from "./money";
 import { resultadoErroLote, type ResultadoCriacaoLote } from "./lancamentos";
 import type { Grupo503020 } from "./grupos-503020";
+import { mensagemErroApi, type ResultadoEscrita } from "./resultado-api";
+import type { MesSerie } from "./serie-mensal";
+
+export { ApiIndisponivelError };
 
 function fetchApi(url: string, init: RequestInit = {}): Promise<Response> {
   return fetch(url, {
@@ -15,21 +21,76 @@ function fetchApi(url: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-/**
- * A API não respondeu como deveria (timeout, rede, 5xx, URL não configurada). Diferente de sessão
- * inválida: o usuário NÃO deve ir para o login com "sessão expirada"; a página mostra o erro e
- * permite tentar de novo (app/error.tsx).
- */
-export class ApiIndisponivelError extends Error {
-  constructor(motivo: string) {
-    super(`API indisponível: ${motivo}`);
-    this.name = "ApiIndisponivelError";
-  }
-}
-
 /** Só 401/403 significam sessão inválida; o resto é falha da API, não do usuário. */
 export function sessaoInvalida(status: number): boolean {
   return status === 401 || status === 403;
+}
+
+async function tokenDaSessao(): Promise<string | undefined> {
+  return (await cookies()).get("sess")?.value; // Next 16: acesso SOMENTE assíncrono
+}
+
+/**
+ * Leitura na API para montar página. `null` só sem cookie ou com 401/403; qualquer outra falha
+ * lança {@link ApiIndisponivelError}, para uma queda da API não parecer "sem dados".
+ */
+export async function buscarNaApi<T>(
+  caminho: string,
+  token: string | undefined,
+): Promise<T | null> {
+  if (!token) return null;
+  const apiUrl = urlApiServidor();
+  if (!apiUrl) throw new ApiIndisponivelError("API_URL não configurada");
+
+  let res: Response;
+  try {
+    res = await fetchApi(`${apiUrl}${caminho}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch (erro) {
+    unstable_rethrow(erro);
+    throw new ApiIndisponivelError("sem resposta");
+  }
+  if (sessaoInvalida(res.status)) return null;
+  if (!res.ok) throw new ApiIndisponivelError(`HTTP ${res.status}`, res.status);
+  try {
+    return (await res.json()) as T;
+  } catch (erro) {
+    unstable_rethrow(erro);
+    throw new ApiIndisponivelError("resposta ilegível");
+  }
+}
+
+/** Escrita na API: nunca lança; em 4xx a mensagem é a da API, no resto é a `generica`. */
+export async function enviarParaApi<T>(
+  metodo: "POST" | "PUT" | "DELETE",
+  caminho: string,
+  token: string | undefined,
+  generica: string,
+  corpo?: unknown,
+): Promise<ResultadoEscrita<T>> {
+  if (!token) return { ok: false, mensagem: "Sessão expirada. Entre novamente." };
+  const apiUrl = urlApiServidor();
+  if (!apiUrl) return { ok: false, mensagem: generica };
+
+  try {
+    const res = await fetchApi(`${apiUrl}${caminho}`, {
+      method: metodo,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(corpo === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+    if (!res.ok) {
+      const erro = await res.json().catch(() => null);
+      return { ok: false, mensagem: mensagemErroApi(erro, res.status, generica) };
+    }
+    return { ok: true, dado: (res.status === 204 ? null : await res.json()) as T };
+  } catch (erro) {
+    unstable_rethrow(erro);
+    return { ok: false, mensagem: generica };
+  }
 }
 
 /** Shape de `GET /api/auth/me` (contrato da API — plano 02). */
@@ -52,27 +113,13 @@ export type SessionUser = {
  * Retorna `null` só quando a sessão é inválida (sem cookie, 401/403): o chamador manda para o
  * login. API fora do ar, lenta (cold start da Render) ou com 5xx lança {@link ApiIndisponivelError}
  * — o usuário logado não é deslogado por causa disso.
+ *
+ * `cache()` do React: layout e página do mesmo render dividem uma única chamada.
  */
-export async function getMe(): Promise<SessionUser | null> {
-  const cookieStore = await cookies(); // Next 16: acesso SOMENTE assíncrono
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) throw new ApiIndisponivelError("API_URL não configurada");
-
-  let res: Response;
-  try {
-    res = await fetchApi(`${apiUrl}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiIndisponivelError("sem resposta");
-  }
-  if (sessaoInvalida(res.status)) return null;
-  if (!res.ok) throw new ApiIndisponivelError(`HTTP ${res.status}`);
-  return (await res.json()) as SessionUser;
-}
+export const getMe = cache(
+  async (): Promise<SessionUser | null> =>
+    buscarNaApi<SessionUser>("/api/auth/me", await tokenDaSessao()),
+);
 
 /** Para o layout: nunca derruba a página inteira; sem usuário, a página decide. */
 export async function getMeSemFalhar(): Promise<SessionUser | null> {
@@ -111,24 +158,19 @@ export async function getDashboard(
   ano: number,
   mes: number,
 ): Promise<DashboardData | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) throw new ApiIndisponivelError("API_URL não configurada");
+  return buscarNaApi(`/api/dashboard?ano=${ano}&mes=${mes}`, await tokenDaSessao());
+}
 
-  let res: Response;
-  try {
-    res = await fetchApi(`${apiUrl}/api/dashboard?ano=${ano}&mes=${mes}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiIndisponivelError("sem resposta");
-  }
-  if (sessaoInvalida(res.status)) return null;
-  if (!res.ok) throw new ApiIndisponivelError(`HTTP ${res.status}`);
-  return (await res.json()) as DashboardData;
+/** Entradas e saídas dos últimos `meses` meses, terminando em ano/mes (gráfico do dashboard). */
+export async function getSerieDashboard(
+  ano: number,
+  mes: number,
+  meses: number,
+): Promise<MesSerie[] | null> {
+  return buscarNaApi(
+    `/api/dashboard/serie?ano=${ano}&mes=${mes}&meses=${meses}`,
+    await tokenDaSessao(),
+  );
 }
 
 /** Shape de `GET /api/lancamentos?ano=&mes=` (contrato da API — plano 03-04). */
@@ -153,92 +195,45 @@ export type LancamentoRequest = {
 
 /**
  * Server-side: lista lançamentos de um mês (GET /api/lancamentos?ano=&mes=).
- * Segue o padrão de `getMe()`: lê cookie "sess", envia Bearer, cache no-store.
- * Retorna null quando não há cookie ou a API não responde OK.
+ * Segue o padrão de `getMe()`: null só com sessão inválida; outra falha lança.
  */
 export async function getLancamentos(
   ano: number,
   mes: number,
 ): Promise<{ lancamentos: LancamentoData[]; total: number } | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(
-      `${apiUrl}/api/lancamentos?ano=${ano}&mes=${mes}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      },
-    );
-    if (!res.ok) return null;
-    const resJson = await res.json() as {
-      lancamentos: LancamentoData[];
-      total: number;
-    };
-    return { lancamentos: resJson.lancamentos, total: resJson.total };
-  } catch {
-    return null;
-  }
+  return buscarNaApi(`/api/lancamentos?ano=${ano}&mes=${mes}`, await tokenDaSessao());
 }
 
-/** POST /api/lancamentos — cria lançamento. Retorna o lançamento criado ou null. */
+const ERRO_CRIAR_LANCAMENTO = "Erro ao criar lançamento. Tente novamente.";
+const ERRO_EDITAR_LANCAMENTO = "Erro ao editar lançamento. Tente novamente.";
+const ERRO_EXCLUIR_LANCAMENTO = "Erro ao excluir lançamento. Tente novamente.";
+
+/** POST /api/lancamentos — cria lançamento. */
 export async function criarLancamento(
   request: LancamentoRequest,
-): Promise<LancamentoData | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/lancamentos`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as LancamentoData;
-  } catch {
-    return null;
-  }
+): Promise<ResultadoEscrita<LancamentoData>> {
+  return enviarParaApi(
+    "POST",
+    "/api/lancamentos",
+    await tokenDaSessao(),
+    ERRO_CRIAR_LANCAMENTO,
+    request,
+  );
 }
 
-/** PUT /api/lancamentos/{id} — edita lançamento. Retorna o lançamento editado ou null. */
+/** PUT /api/lancamentos/{id} — edita lançamento. */
 export async function editarLancamento(
   id: number,
   request: LancamentoRequest,
-): Promise<LancamentoData | null> {
-  if (!idValido(id)) return null;
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/lancamentos/${id}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as LancamentoData;
-  } catch {
-    return null;
-  }
+): Promise<ResultadoEscrita<LancamentoData>> {
+  if (!idValido(id)) return { ok: false, mensagem: ERRO_EDITAR_LANCAMENTO };
+  return enviarParaApi(
+    "PUT",
+    `/api/lancamentos/${id}`,
+    await tokenDaSessao(),
+    ERRO_EDITAR_LANCAMENTO,
+    request,
+  );
 }
 
 /** Shape de entrada para lote de lançamentos (POST /api/lancamentos/lote). */
@@ -334,25 +329,15 @@ export async function chatComIA(
   }
 }
 
-/** DELETE /api/lancamentos/{id} — exclui lançamento. Retorna true se 204. */
-export async function excluirLancamento(id: number): Promise<boolean> {
-  if (!idValido(id)) return false;
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return false;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return false;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/lancamentos/${id}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    return res.status === 204;
-  } catch {
-    return false;
-  }
+/** DELETE /api/lancamentos/{id} — exclui lançamento. */
+export async function excluirLancamento(id: number): Promise<ResultadoEscrita<null>> {
+  if (!idValido(id)) return { ok: false, mensagem: ERRO_EXCLUIR_LANCAMENTO };
+  return enviarParaApi(
+    "DELETE",
+    `/api/lancamentos/${id}`,
+    await tokenDaSessao(),
+    ERRO_EXCLUIR_LANCAMENTO,
+  );
 }
 
 /** Shape de `GET /api/categorias` (contrato da API — plano 03-04). */
@@ -373,103 +358,53 @@ export type CategoriaRequest = {
 
 /**
  * Server-side: lista categorias do tenant (GET /api/categorias).
- * Segue o padrão de `getMe()`: lê cookie "sess", envia Bearer, cache no-store.
- * Retorna null quando não há cookie ou a API não responde OK.
+ * Segue o padrão de `getMe()`: null só com sessão inválida; outra falha lança.
  */
 export async function getCategorias(): Promise<CategoriaData[] | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/categorias`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as CategoriaData[];
-  } catch {
-    return null;
-  }
+  return buscarNaApi("/api/categorias", await tokenDaSessao());
 }
 
-/** POST /api/categorias — cria categoria (ADMIN-only no backend). Retorna a categoria criada ou null. */
+const ERRO_CRIAR_CATEGORIA = "Não foi possível criar a categoria.";
+const ERRO_EDITAR_CATEGORIA = "Não foi possível atualizar a categoria.";
+const ERRO_DESATIVAR_CATEGORIA = "Não foi possível desativar a categoria.";
+
+/** POST /api/categorias — cria categoria (ADMIN-only no backend). */
 export async function criarCategoria(
   request: CategoriaRequest,
-): Promise<CategoriaData | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/categorias`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as CategoriaData;
-  } catch {
-    return null;
-  }
+): Promise<ResultadoEscrita<CategoriaData>> {
+  return enviarParaApi(
+    "POST",
+    "/api/categorias",
+    await tokenDaSessao(),
+    ERRO_CRIAR_CATEGORIA,
+    request,
+  );
 }
 
-/** PUT /api/categorias/{id} — edita categoria (ADMIN-only no backend). Retorna a categoria editada ou null. */
+/** PUT /api/categorias/{id} — edita categoria (ADMIN-only no backend). */
 export async function editarCategoria(
   id: number,
   request: CategoriaRequest,
-): Promise<CategoriaData | null> {
-  if (!idValido(id)) return null;
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/categorias/${id}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as CategoriaData;
-  } catch {
-    return null;
-  }
+): Promise<ResultadoEscrita<CategoriaData>> {
+  if (!idValido(id)) return { ok: false, mensagem: ERRO_EDITAR_CATEGORIA };
+  return enviarParaApi(
+    "PUT",
+    `/api/categorias/${id}`,
+    await tokenDaSessao(),
+    ERRO_EDITAR_CATEGORIA,
+    request,
+  );
 }
 
-/** DELETE /api/categorias/{id} — desativa categoria (soft delete, ADMIN-only no backend). Retorna true se 204. */
-export async function desativarCategoria(id: number): Promise<boolean> {
-  if (!idValido(id)) return false;
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return false;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return false;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/categorias/${id}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    return res.status === 204;
-  } catch {
-    return false;
-  }
+/** DELETE /api/categorias/{id} — desativa categoria (soft delete, ADMIN-only no backend). */
+export async function desativarCategoria(id: number): Promise<ResultadoEscrita<null>> {
+  if (!idValido(id)) return { ok: false, mensagem: ERRO_DESATIVAR_CATEGORIA };
+  return enviarParaApi(
+    "DELETE",
+    `/api/categorias/${id}`,
+    await tokenDaSessao(),
+    ERRO_DESATIVAR_CATEGORIA,
+  );
 }
 
 export type CategoriaGrupo503020Data = {
@@ -480,51 +415,25 @@ export type CategoriaGrupo503020Data = {
   padrao: boolean;
 };
 
+/** A API só libera para ADMIN: para USER o 403 (null) é normal e NÃO significa sessão inválida. */
 export async function getGrupos503020(): Promise<CategoriaGrupo503020Data[] | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/categorias/grupos-503020`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as CategoriaGrupo503020Data[];
-  } catch {
-    return null;
-  }
+  return buscarNaApi("/api/categorias/grupos-503020", await tokenDaSessao());
 }
+
+const ERRO_SALVAR_GRUPO = "Tente novamente.";
 
 export async function salvarGrupo503020(
   categoriaId: number,
   grupo: Grupo503020,
-): Promise<CategoriaGrupo503020Data | null> {
-  if (!idValido(categoriaId)) return null;
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(`${apiUrl}/api/categorias/grupos-503020/${categoriaId}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ grupo }),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as CategoriaGrupo503020Data;
-  } catch {
-    return null;
-  }
+): Promise<ResultadoEscrita<CategoriaGrupo503020Data>> {
+  if (!idValido(categoriaId)) return { ok: false, mensagem: ERRO_SALVAR_GRUPO };
+  return enviarParaApi(
+    "PUT",
+    `/api/categorias/grupos-503020/${categoriaId}`,
+    await tokenDaSessao(),
+    ERRO_SALVAR_GRUPO,
+    { grupo },
+  );
 }
 
 /* ============================ Importação de PDFs (fase 5) ============================ */
@@ -671,31 +580,15 @@ export type ImportacaoDetalhe = {
 
 /**
  * Server-side: histórico de importações do tenant (GET /api/importacoes?pagina=&tamanho=).
- * Segue o padrão de `getLancamentos()`: lê cookie "sess", envia Bearer, cache
- * no-store. Retorna null quando não há cookie ou a API não responde OK.
+ * Segue o padrão de `getMe()`: null só com sessão inválida; outra falha lança.
  */
 export async function getImportacoes(
   pagina: number,
   tamanho: number,
 ): Promise<ImportacaoHistorico | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return null;
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return null;
-
-  try {
-    const res = await fetchApi(
-      `${apiUrl}/api/importacoes?pagina=${pagina}&tamanho=${tamanho}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      },
-    );
-    if (!res.ok) return null;
-    const resJson = (await res.json()) as ImportacaoHistorico;
-    return { content: resJson.content, totalElements: resJson.totalElements };
-  } catch {
-    return null;
-  }
+  const historico = await buscarNaApi<ImportacaoHistorico>(
+    `/api/importacoes?pagina=${pagina}&tamanho=${tamanho}`,
+    await tokenDaSessao(),
+  );
+  return historico && { content: historico.content, totalElements: historico.totalElements };
 }

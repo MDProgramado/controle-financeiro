@@ -17,6 +17,7 @@ import {
   type ValorMonetario,
 } from "@/lib/money";
 import type { ResultadoCriacaoLote } from "@/lib/lancamentos";
+import type { ResultadoEscrita } from "@/lib/resultado-api";
 
 const ZERO = BigInt(0);
 
@@ -50,7 +51,7 @@ type LancamentosPageClientProps = {
       data: string;
       descricao?: string;
     },
-  ) => Promise<{ id: number } | null>;
+  ) => Promise<ResultadoEscrita<{ id: number }>>;
   onEditar: (
     id: number,
     request: {
@@ -60,8 +61,8 @@ type LancamentosPageClientProps = {
       data: string;
       descricao?: string;
     },
-  ) => Promise<{ id: number } | null>;
-  onExcluir: (id: number) => Promise<boolean>;
+  ) => Promise<ResultadoEscrita<{ id: number }>>;
+  onExcluir: (id: number) => Promise<ResultadoEscrita<null>>;
   onCriarLote: (
     linhas: Array<{
       categoriaId: number;
@@ -115,15 +116,18 @@ export function LancamentosPageClient({
     setModo("criar");
     setEditandoLancamento(null);
     setFormAberto(false);
+    setError(null);
   }, []);
 
   const abrirCriar = React.useCallback(() => {
+    setError(null);
     setModo("criar");
     setEditandoLancamento(null);
     setFormAberto(true);
   }, []);
 
   const abrirEditar = React.useCallback((l: LancamentoData) => {
+    setError(null);
     setModo("editar");
     setEditandoLancamento(l);
     setFormAberto(true);
@@ -234,12 +238,14 @@ export function LancamentosPageClient({
           data: dados.data,
           descricao: dados.descricao,
         });
-        if (resultado) {
+        if (resultado.ok) {
           resetForm();
           router.refresh();
         } else {
-          setError("Erro ao criar lançamento. Tente novamente.");
+          setError(resultado.mensagem);
         }
+      } catch {
+        setError("Erro ao criar lançamento. Tente novamente.");
       } finally {
         setLoading(false);
       }
@@ -271,12 +277,14 @@ export function LancamentosPageClient({
           data: dados.data,
           descricao: dados.descricao,
         });
-        if (resultado) {
+        if (resultado.ok) {
           resetForm();
           router.refresh();
         } else {
-          setError("Erro ao editar lançamento. Tente novamente.");
+          setError(resultado.mensagem);
         }
+      } catch {
+        setError("Erro ao editar lançamento. Tente novamente.");
       } finally {
         setLoading(false);
       }
@@ -291,13 +299,15 @@ export function LancamentosPageClient({
     setError(null);
     try {
       const resultado = await onExcluir(excluirId);
-      if (resultado) {
+      if (resultado.ok) {
         setExcluirAberto(false);
         setExcluirId(null);
         router.refresh();
       } else {
-        setError("Erro ao excluir lançamento. Tente novamente.");
+        setError(resultado.mensagem);
       }
+    } catch {
+      setError("Erro ao excluir lançamento. Tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -375,7 +385,8 @@ export function LancamentosPageClient({
             </span>
           </Button>
         </div>
-        {error && (
+        {/* Com o formulário aberto o erro aparece dentro dele (aqui ficaria atrás do modal). */}
+        {error && !formAberto && (
           <Alert variant="destructive" role="alert" className="mb-4">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -540,6 +551,7 @@ export function LancamentosPageClient({
         onSubmit={modo === "criar" ? handleCriar : handleEditar}
         categorias={categoriasParaDialog}
         lancamento={lancamentoParaForm}
+        erro={error}
       />
 
       <LoteSheet

@@ -175,9 +175,11 @@ test("mantém estado de propostas separado por mensagem", () => {
   ).toBe(true);
 });
 
-test("converte valor editado da proposta sem parseFloat", () => {
-  expect(valorPropostaParaApi("1.234,56")).toBe(1234.56);
-  expect(valorPropostaParaApi("0,01")).toBe(0.01);
+test("converte valor editado da proposta em decimal exato, sem float", () => {
+  expect(valorPropostaParaApi("1.234,56")).toBe("1234.56");
+  expect(valorPropostaParaApi("0,01")).toBe("0.01");
+  expect(valorPropostaParaApi("45")).toBe("45.00");
+  expect(valorPropostaParaApi("99999999999999,99")).toBe("99999999999999.99");
   expect(valorPropostaParaApi("0,001")).toBeNull();
 });
 

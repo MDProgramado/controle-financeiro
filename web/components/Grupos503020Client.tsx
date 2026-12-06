@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/Spinner";
 import type { CategoriaGrupo503020Data } from "@/lib/api";
+import type { ResultadoEscrita } from "@/lib/resultado-api";
 import {
   GRUPOS_503020,
   grupoLabel,
@@ -28,7 +29,7 @@ type Props = {
   onSalvar: (
     categoriaId: number,
     grupo: Grupo503020,
-  ) => Promise<CategoriaGrupo503020Data | null>;
+  ) => Promise<ResultadoEscrita<CategoriaGrupo503020Data>>;
 };
 
 export function Grupos503020Client({ itens, podeEditar, onSalvar }: Props) {
@@ -51,10 +52,10 @@ export function Grupos503020Client({ itens, podeEditar, onSalvar }: Props) {
     startTransition(async () => {
       for (const item of alterados) {
         const salvo = await onSalvar(item.categoriaId, selecoes[item.categoriaId]);
-        if (!salvo) {
+        if (!salvo.ok) {
           setMensagem({
             tipo: "erro",
-            texto: `Não foi possível salvar “${item.nome}”. Tente novamente.`,
+            texto: `Não foi possível salvar “${item.nome}”. ${salvo.mensagem}`,
           });
           return;
         }

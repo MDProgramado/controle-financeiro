@@ -70,6 +70,8 @@ interface LancamentoFormDialogProps {
   categorias: CategoriaOption[];
   lancamento?: LancamentoParaEdicao | null;
   isSubmitting?: boolean;
+  /** Erro ao salvar (ex.: mensagem de validação da API). */
+  erro?: string | null;
 }
 
 export function LancamentoFormDialog({
@@ -79,7 +81,8 @@ export function LancamentoFormDialog({
   categorias,
   lancamento = null,
   isSubmitting = false,
-}: LancamentoFormDialogProps) {
+  erro = null,
+}:LancamentoFormDialogProps) {
   const {
     register,
     handleSubmit,
@@ -240,6 +243,12 @@ export function LancamentoFormDialog({
               )}
             </div>
           </div>
+
+          {erro && (
+            <p role="alert" className="text-sm text-destructive">
+              {erro}
+            </p>
+          )}
 
           <DialogFooter className="pt-2">
             <Button

@@ -12,7 +12,7 @@ import type {
 } from "./types";
 import { normalizarValorParaApi } from "@/lib/money";
 
-function valorParaApi(valor: number): string {
+function valorParaApi(valor: string | number): string {
   const normalizado = normalizarValorParaApi(String(valor));
   if (!normalizado) {
     throw new Error("Informe um valor maior que zero.");
