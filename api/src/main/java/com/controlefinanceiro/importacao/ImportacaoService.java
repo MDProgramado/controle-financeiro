@@ -378,7 +378,7 @@ public class ImportacaoService {
         status -> {
           ImportacaoDocumento documento =
               documentoRepository
-                  .findByIdAndEmpresaIdAndUsuarioId(id, empresaId, usuarioId)
+                  .travar(id, empresaId, usuarioId)
                   .orElseThrow(
                       () ->
                           new ImportacaoNaoEncontradaException(
@@ -437,7 +437,7 @@ public class ImportacaoService {
         status -> {
           ImportacaoDocumento documento =
               documentoRepository
-                  .findByIdAndEmpresaIdAndUsuarioId(importacaoId, empresaId, usuarioId)
+                  .travar(importacaoId, empresaId, usuarioId)
                   .orElseThrow(
                       () ->
                           new ImportacaoNaoEncontradaException(
@@ -582,13 +582,16 @@ public class ImportacaoService {
     }
 
     String chaveDedupe =
-        Deduplicador.gerarChaveDedupe(
-            tipoCategoria,
-            item.getData(),
-            item.getValor(),
-            categoria.getNome(),
-            item.getDescricao(),
-            item.getOcorrenciaDedupe());
+        Deduplicador.comParcela(
+            Deduplicador.gerarChaveDedupe(
+                tipoCategoria,
+                item.getData(),
+                item.getValor(),
+                categoria.getNome(),
+                item.getDescricao(),
+                item.getOcorrenciaDedupe()),
+            item.getParcelaAtual(),
+            item.getParcelaTotal());
     item.setChaveDedupe(chaveDedupe);
     String chaveLegada =
         Deduplicador.gerarChaveDedupeLegada(
@@ -687,6 +690,7 @@ public class ImportacaoService {
     conta.setParcelaTotal(item.getParcelaTotal());
     conta.setVencimento(faturaStaging != null ? faturaStaging.getDataVencimento() : item.getData());
     conta.setOrigem(item.getOrigem());
+    conta.setImportacaoItemId(item.getId());
 
     ContaAPagar salvo = contaAPagarRepository.save(conta);
     item.setStatus("IMPORTADO");
@@ -873,18 +877,23 @@ public class ImportacaoService {
               + "|"
               + NormalizadorTexto.normalizar(categoriaParaChave)
               + "|"
-              + NormalizadorTexto.normalizar(extraido.descricao());
+              + NormalizadorTexto.normalizar(extraido.descricao())
+              // Parcelas diferentes não são repetição: cada uma conta do zero.
+              + Deduplicador.comParcela("|", extraido.parcelaAtual(), extraido.parcelaTotal());
       int ocorrencia = ocorrencias.getOrDefault(chaveGrupo, 0);
       ocorrencias.put(chaveGrupo, ocorrencia + 1);
       item.setOcorrenciaDedupe(ocorrencia);
       item.setChaveDedupe(
-          Deduplicador.gerarChaveDedupe(
-              tipoCategoria,
-              extraido.data(),
-              extraido.valor(),
-              categoriaParaChave,
-              extraido.descricao(),
-              ocorrencia));
+          Deduplicador.comParcela(
+              Deduplicador.gerarChaveDedupe(
+                  tipoCategoria,
+                  extraido.data(),
+                  extraido.valor(),
+                  categoriaParaChave,
+                  extraido.descricao(),
+                  ocorrencia),
+              extraido.parcelaAtual(),
+              extraido.parcelaTotal()));
 
       if (mapeamento.necessitaRevisao()) {
         item.setAlerta(
@@ -966,9 +975,15 @@ public class ImportacaoService {
             lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(empresaId, usuarioId));
     itemRepository.findByEmpresaIdAndUsuarioIdAndStatus(empresaId, usuarioId, "IMPORTADO").stream()
         .filter(item -> item.getLancamentoId() != null || item.getContaAPagarId() != null)
-        .map(ImportacaoItem::getChaveDedupe)
-        .filter(chave -> chave != null && !chave.isBlank())
-        .forEach(chaves::add);
+        .filter(item -> item.getChaveDedupe() != null && !item.getChaveDedupe().isBlank())
+        .forEach(
+            item -> {
+              chaves.add(item.getChaveDedupe());
+              // Parcela importada antes da chave com parcela: reconhece o reenvio da MESMA parcela.
+              chaves.add(
+                  Deduplicador.comParcela(
+                      item.getChaveDedupe(), item.getParcelaAtual(), item.getParcelaTotal()));
+            });
     return chaves;
   }
 

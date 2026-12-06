@@ -406,8 +406,7 @@ class ImportacaoConfirmacaoTest {
   @Test
   @DisplayName("confirmar documento de outra empresa → 404 (R3)")
   void confirmarOutraEmpresaLanca404() {
-    when(documentoRepository.findByIdAndEmpresaIdAndUsuarioId(999L, EMPRESA_ID, 7L))
-        .thenReturn(Optional.empty());
+    when(documentoRepository.travar(999L, EMPRESA_ID, 7L)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.confirmar(999L, new ConfirmarRequest(List.of())))
         .isInstanceOf(ImportacaoNaoEncontradaException.class);
@@ -417,8 +416,7 @@ class ImportacaoConfirmacaoTest {
   @DisplayName("confirmar documento DESCARTADO → 409")
   void confirmarDescartadoLanca409() {
     ImportacaoDocumento doc = documento(100L, "DESCARTADO");
-    when(documentoRepository.findByIdAndEmpresaIdAndUsuarioId(100L, EMPRESA_ID, 7L))
-        .thenReturn(Optional.of(doc));
+    when(documentoRepository.travar(100L, EMPRESA_ID, 7L)).thenReturn(Optional.of(doc));
 
     assertThatThrownBy(() -> service.confirmar(100L, new ConfirmarRequest(List.of())))
         .isInstanceOf(ImportacaoEstadoInvalidoException.class);
@@ -435,8 +433,7 @@ class ImportacaoConfirmacaoTest {
 
   private void prepararDocumento(Long id, List<ImportacaoItem> itens) {
     ImportacaoDocumento doc = documento(id, "ANALISADO");
-    when(documentoRepository.findByIdAndEmpresaIdAndUsuarioId(id, EMPRESA_ID, 7L))
-        .thenReturn(Optional.of(doc));
+    when(documentoRepository.travar(id, EMPRESA_ID, 7L)).thenReturn(Optional.of(doc));
     when(itemRepository.findByDocumentoIdAndEmpresaIdAndUsuarioId(id, EMPRESA_ID, 7L))
         .thenReturn(itens);
     when(documentoRepository.save(any(ImportacaoDocumento.class)))

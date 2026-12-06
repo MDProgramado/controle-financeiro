@@ -498,6 +498,129 @@ class ImportacaoPdfIntegrationTest {
   }
 
   @Test
+  @DisplayName("confirmações simultâneas do mesmo documento gravam uma vez só (todas 200)")
+  void confirmacoesSimultaneasGravamUmaVez() throws Exception {
+    // Só contas a pagar: não têm a chave única dos lançamentos, então duplicavam em silêncio.
+    stubIa(
+        "{\"itens\":[{\"data\":\"2026-11-05\",\"descricao\":\"Notebook\",\"valor\":\"500.00\","
+            + "\"tipo\":\"A_PAGAR\",\"categoria\":\"Alimentacao\",\"origem\":\"CARTAO\","
+            + "\"parcelaAtual\":1,\"parcelaTotal\":3}],"
+            + "\"fatura\":{\"total\":\"500.00\",\"vencimento\":\"2026-12-10\","
+            + "\"mesReferencia\":\"2026-11-01\"}}");
+    upload("fatura.pdf", pdfComTexto("fatura do cartao vencimento limite parcela fechamento"));
+    Long documentoId = jdbc.queryForObject("SELECT id FROM importacao_documento", Long.class);
+    Long itemId = jdbc.queryForObject("SELECT id FROM importacao_item", Long.class);
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    HttpEntity<String> pedido =
+        new HttpEntity<>(
+            "{\"itens\":[{\"itemId\":%d,\"incluir\":true}]}".formatted(itemId), headers);
+
+    int simultaneas = 8;
+    java.util.concurrent.CyclicBarrier largada =
+        new java.util.concurrent.CyclicBarrier(simultaneas);
+    List<ResponseEntity<String>> respostas = new java.util.ArrayList<>();
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(simultaneas)) {
+      List<java.util.concurrent.Future<ResponseEntity<String>>> futuros =
+          new java.util.ArrayList<>();
+      for (int i = 0; i < simultaneas; i++) {
+        futuros.add(
+            executor.submit(
+                () -> {
+                  largada.await();
+                  return rest.postForEntity(
+                      "/api/importacoes/{id}/confirmar", pedido, String.class, documentoId);
+                }));
+      }
+      for (var futuro : futuros) {
+        respostas.add(futuro.get());
+      }
+    }
+
+    assertThat(respostas).allMatch(r -> r.getStatusCode() == HttpStatus.OK);
+    assertThat(respostas).filteredOn(r -> r.getBody().contains("\"importados\":1")).hasSize(1);
+    assertThat(contar("conta_a_pagar")).isEqualTo(1);
+    assertThat(contar("fatura_cartao")).isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT importacao_item_id FROM conta_a_pagar", Long.class))
+        .isEqualTo(itemId);
+  }
+
+  @Test
+  @DisplayName("parcelas com mesma data, valor e descrição em faturas diferentes: entram as duas")
+  void parcelasDeFaturasDiferentesNaoColidem() throws Exception {
+    String modelo =
+        "{\"itens\":[{\"data\":\"2026-11-05\",\"descricao\":\"Notebook\",\"valor\":\"500.00\","
+            + "\"tipo\":\"A_PAGAR\",\"categoria\":\"Alimentacao\",\"origem\":\"CARTAO\","
+            + "\"parcelaAtual\":%d,\"parcelaTotal\":10}],"
+            + "\"fatura\":{\"total\":\"500.00\",\"vencimento\":\"2026-12-10\","
+            + "\"mesReferencia\":\"2026-11-01\"}}";
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    // Terceiro envio: a MESMA parcela 2 em outro arquivo continua sendo duplicata.
+    int[] envios = {1, 2, 2};
+    for (int i = 0; i < envios.length; i++) {
+      stubIa(modelo.formatted(envios[i]));
+      upload(
+          "fatura" + i + ".pdf",
+          pdfComTexto("fatura do cartao vencimento limite fechamento numero " + i));
+      Long documentoId =
+          jdbc.queryForObject("SELECT max(id) FROM importacao_documento", Long.class);
+      Long itemId = jdbc.queryForObject("SELECT max(id) FROM importacao_item", Long.class);
+      assertThat(
+              rest.postForEntity(
+                      "/api/importacoes/{id}/confirmar",
+                      new HttpEntity<>(
+                          "{\"itens\":[{\"itemId\":%d,\"incluir\":true}]}".formatted(itemId),
+                          headers),
+                      String.class,
+                      documentoId)
+                  .getStatusCode())
+          .isEqualTo(HttpStatus.OK);
+    }
+
+    assertThat(contar("conta_a_pagar")).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("fatura com 1/10 e 2/10, depois outra com 2/10 e 3/10: três contas")
+  void parcelasNaMesmaFaturaNaoDuplicamNaSeguinte() throws Exception {
+    String item =
+        "{\"data\":\"2026-11-05\",\"descricao\":\"Notebook\",\"valor\":\"500.00\","
+            + "\"tipo\":\"A_PAGAR\",\"categoria\":\"Alimentacao\",\"origem\":\"CARTAO\","
+            + "\"parcelaAtual\":%d,\"parcelaTotal\":10}";
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    for (int parcela = 1; parcela <= 2; parcela++) {
+      stubIa("{\"itens\":[" + item.formatted(parcela) + "," + item.formatted(parcela + 1) + "]}");
+      upload(
+          "f" + parcela + ".pdf",
+          pdfComTexto("fatura do cartao vencimento limite fechamento mes " + parcela));
+      Long documentoId =
+          jdbc.queryForObject("SELECT max(id) FROM importacao_documento", Long.class);
+      String itens =
+          jdbc
+              .queryForList(
+                  "SELECT id FROM importacao_item WHERE documento_id = ?", Long.class, documentoId)
+              .stream()
+              .map(id -> "{\"itemId\":%d,\"incluir\":true}".formatted(id))
+              .collect(java.util.stream.Collectors.joining(","));
+      rest.postForEntity(
+          "/api/importacoes/{id}/confirmar",
+          new HttpEntity<>("{\"itens\":[" + itens + "]}", headers),
+          String.class,
+          documentoId);
+    }
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT parcela_atual FROM conta_a_pagar ORDER BY parcela_atual", Integer.class))
+        .containsExactly(1, 2, 3);
+  }
+
+  @Test
   @DisplayName("confirmação de documento inexistente → 404 (R3)")
   void confirmarInexistenteRetorna404() {
     HttpHeaders headers = new HttpHeaders();

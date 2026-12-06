@@ -235,4 +235,24 @@ class DeduplicadorTest {
     fatura.setDataVencimento(LocalDate.of(2026, 12, 10));
     return fatura;
   }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("parcelas diferentes têm chaves diferentes; à vista não muda")
+  void comParcela() {
+    String chave = "a".repeat(64);
+
+    assertThat(Deduplicador.comParcela(chave, 1, 10))
+        .isNotEqualTo(Deduplicador.comParcela(chave, 2, 10))
+        .isEqualTo(Deduplicador.comParcela(chave, 1, 10))
+        .hasSize(64);
+    assertThat(Deduplicador.comParcela(chave, null, null)).isEqualTo(chave);
+    assertThat(Deduplicador.comParcela(chave, 1, 1)).isEqualTo(chave);
+  }
+
+  @Test
+  @org.junit.jupiter.api.DisplayName("alerta acumulado cabe na coluna de 200 caracteres")
+  void alertaCabeNaColuna() {
+    assertThat(Deduplicador.acrescentarAlerta("x".repeat(190), "DUPLICADO_INTERNO")).hasSize(200);
+    assertThat(Deduplicador.acrescentarAlerta(null, "y")).isEqualTo("y");
+  }
 }

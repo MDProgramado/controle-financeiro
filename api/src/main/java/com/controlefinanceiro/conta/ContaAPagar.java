@@ -91,6 +91,18 @@ public class ContaAPagar {
     this.pagoViaFatura = pagoViaFatura;
   }
 
+  /** Item de importação que gerou a conta (único); {@code null} em conta manual ou recorrente. */
+  @Column(name = "importacao_item_id")
+  private Long importacaoItemId;
+
+  public Long getImportacaoItemId() {
+    return importacaoItemId;
+  }
+
+  public void setImportacaoItemId(Long importacaoItemId) {
+    this.importacaoItemId = importacaoItemId;
+  }
+
   @Version
   @Column(nullable = false)
   private int versao;
