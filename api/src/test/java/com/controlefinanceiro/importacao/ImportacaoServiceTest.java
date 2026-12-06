@@ -611,8 +611,7 @@ class ImportacaoServiceTest {
   @DisplayName("descartar importação pendente → status DESCARTADO")
   void descartarPendente() {
     ImportacaoDocumento doc = documento(7L, "ANALISADO");
-    when(documentoRepository.findByIdAndEmpresaIdAndUsuarioId(7L, EMPRESA_ID, 7L))
-        .thenReturn(Optional.of(doc));
+    when(documentoRepository.travar(7L, EMPRESA_ID, 7L)).thenReturn(Optional.of(doc));
 
     service.descartar(7L);
 
@@ -624,8 +623,7 @@ class ImportacaoServiceTest {
   @DisplayName("descartar importação já confirmada → 409 (estado inválido)")
   void descartarConfirmadaLanca409() {
     ImportacaoDocumento doc = documento(7L, "CONFIRMADO");
-    when(documentoRepository.findByIdAndEmpresaIdAndUsuarioId(7L, EMPRESA_ID, 7L))
-        .thenReturn(Optional.of(doc));
+    when(documentoRepository.travar(7L, EMPRESA_ID, 7L)).thenReturn(Optional.of(doc));
 
     assertThatThrownBy(() -> service.descartar(7L))
         .isInstanceOf(ImportacaoEstadoInvalidoException.class);
@@ -635,8 +633,7 @@ class ImportacaoServiceTest {
   @Test
   @DisplayName("descartar inexistente → 404")
   void descartarInexistenteLanca404() {
-    when(documentoRepository.findByIdAndEmpresaIdAndUsuarioId(42L, EMPRESA_ID, 7L))
-        .thenReturn(Optional.empty());
+    when(documentoRepository.travar(42L, EMPRESA_ID, 7L)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.descartar(42L))
         .isInstanceOf(ImportacaoNaoEncontradaException.class);

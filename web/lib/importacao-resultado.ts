@@ -13,6 +13,14 @@ export function descreverResultadoConfirmacao({
 }: Parametros): { titulo: string; descricao: string; parcial: boolean } {
   const total = lancamentos + contas;
 
+  if (falhas === 0 && total === 0) {
+    return {
+      titulo: "Importação confirmada",
+      descricao: "Estes itens já estavam gravados. Nada novo foi criado.",
+      parcial: false,
+    };
+  }
+
   if (falhas === 0) {
     return {
       titulo: "Importação confirmada",

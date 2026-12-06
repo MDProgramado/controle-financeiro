@@ -111,13 +111,16 @@ public class AnalisadorConsolidado {
       // A ocorrencia faz parte da chave gravada; para alertar repeticao no mesmo documento,
       // agrupa pela chave base (ocorrencia 0), ignorando o contador.
       String chave =
-          Deduplicador.gerarChaveDedupe(
-              item.getTipo(),
-              item.getData(),
-              item.getValor(),
-              item.getCategoriaNome(),
-              item.getDescricao(),
-              0);
+          Deduplicador.comParcela(
+              Deduplicador.gerarChaveDedupe(
+                  item.getTipo(),
+                  item.getData(),
+                  item.getValor(),
+                  item.getCategoriaNome(),
+                  item.getDescricao(),
+                  0),
+              item.getParcelaAtual(),
+              item.getParcelaTotal());
       grupos.computeIfAbsent(chave, k -> new ArrayList<>()).add(item);
     }
     for (List<ImportacaoItem> grupo : grupos.values()) {

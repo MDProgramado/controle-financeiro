@@ -1,4 +1,7 @@
 import { encaminharParaApi } from "@/lib/bff";
+import { IMPORTACAO_TIMEOUT_MS } from "@/lib/bff-helpers";
+
+export const maxDuration = 120;
 
 type Contexto = { params: Promise<{ id: string }> };
 
@@ -19,5 +22,7 @@ export async function POST(request: Request, { params }: Contexto) {
   return encaminharParaApi(`/api/importacoes/${idValido}/confirmar`, {
     method: "POST",
     body: corpo,
+    // Lote grande passa dos 5 s padrão: o 504 fazia o usuário confirmar de novo.
+    timeoutMs: IMPORTACAO_TIMEOUT_MS,
   });
 }

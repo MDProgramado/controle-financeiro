@@ -614,7 +614,8 @@ export function ImportacaoClient({
       erros,
     });
 
-    if (lancamentos + contas === 0) {
+    // Sem falha e sem nada novo = já estava gravado (nova tentativa depois de um timeout): é sucesso.
+    if (lancamentos + contas === 0 && erros.length > 0) {
       setErroConfirmacao(resumo.descricao);
       setEstado("revisao");
       setAnnounce(resumo.descricao);

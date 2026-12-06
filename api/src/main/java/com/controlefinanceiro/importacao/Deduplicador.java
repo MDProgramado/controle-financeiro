@@ -51,6 +51,18 @@ public final class Deduplicador {
   }
 
   /**
+   * Chave de um item parcelado: a fatura de cada mês repete data da compra, valor e descrição, e só
+   * a parcela muda. Sem ela, a 2/10 era descartada como duplicata da 1/10. Compra à vista (sem
+   * parcela ou 1 de 1) mantém a chave.
+   */
+  public static String comParcela(String chave, Integer parcelaAtual, Integer parcelaTotal) {
+    if (chave == null || parcelaAtual == null || parcelaTotal == null || parcelaTotal <= 1) {
+      return chave;
+    }
+    return sha256(chave + "|" + parcelaAtual + "/" + parcelaTotal);
+  }
+
+  /**
    * Chave do contrato antigo (V3): SHA-256 de {@code tipo|data|valor|categoria}. Mantida apenas
    * para reconhecer lançamentos gravados antes do PR D; código novo deve usar a chave de 6 campos.
    */
@@ -175,12 +187,16 @@ public final class Deduplicador {
     return a.subtract(b).abs().compareTo(TOLERANCIA_CENTAVOS) <= 0;
   }
 
-  /** Concatena alertas do item com separador legível. */
+  /** Coluna {@code importacao_item.alerta}: acima disso o banco recusava a confirmação inteira. */
+  private static final int MAXIMO_ALERTA = 200;
+
+  /** Concatena alertas do item com separador legível, cortando no tamanho da coluna. */
   static String acrescentarAlerta(String existente, String novo) {
-    if (existente == null || existente.isBlank()) {
-      return novo;
+    String alerta = existente == null || existente.isBlank() ? novo : existente + " | " + novo;
+    if (alerta == null || alerta.codePointCount(0, alerta.length()) <= MAXIMO_ALERTA) {
+      return alerta;
     }
-    return existente + " | " + novo;
+    return alerta.substring(0, alerta.offsetByCodePoints(0, MAXIMO_ALERTA));
   }
 
   private static String sha256(String base) {

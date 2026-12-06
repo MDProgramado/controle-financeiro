@@ -521,12 +521,16 @@ export async function confirmarImportacao(
   request: ConfirmarRequest,
 ): Promise<ConfirmarResponse> {
   try {
-    const res = await fetchBff(`/api/importacoes/${id}/confirmar`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-      cache: "no-store",
-    });
+    const res = await fetchBff(
+      `/api/importacoes/${id}/confirmar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        cache: "no-store",
+      },
+      IMPORTACAO_TIMEOUT_MS + 5000,
+    );
     if (!res.ok) {
       const detalhe = await extrairDetalhe(res);
       if (res.status === 401) {
@@ -534,7 +538,8 @@ export async function confirmarImportacao(
       }
       throw new ApiError(
         res.status,
-        detalhe ?? "Não foi possível confirmar. Nenhum lançamento foi gravado — tente novamente.",
+        // Em 502/504 a API pode ter gravado; repetir é seguro (a confirmação é idempotente).
+        detalhe ?? "Não foi possível confirmar. Tente novamente: nada é gravado em dobro.",
       );
     }
     return (await res.json()) as ConfirmarResponse;
