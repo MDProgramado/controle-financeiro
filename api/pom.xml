@@ -234,6 +234,8 @@
         </configuration>
         <executions>
           <execution>
+            <!-- O VS Code (m2e) roda com JDK mais novo, incompativel com o google-java-format; Maven e CI seguem checando -->
+            <?m2e ignore?>
             <id>spotless-check</id>
             <phase>validate</phase>
             <goals>
