@@ -35,6 +35,13 @@ class AiContextoServiceTest {
     SecurityContextHolder.clearContext();
   }
 
+  private static AiContextoService contextoService(DashboardRepository dashboard) {
+    return new AiContextoService(
+        dashboard,
+        mock(com.controlefinanceiro.conta.ContaAPagarRepository.class),
+        new com.controlefinanceiro.common.Relogio());
+  }
+
   private DashboardRepository dashboard() {
     DashboardRepository dashboard = mock(DashboardRepository.class);
     when(dashboard.totalEntradas(anyLong(), anyLong(), any(), any()))
@@ -77,7 +84,7 @@ class AiContextoServiceTest {
   void contextoMinimo() {
     DashboardRepository dashboard = dashboard();
 
-    String contexto = new AiContextoService(dashboard).montarContexto(1L, 7L);
+    String contexto = contextoService(dashboard).montarContexto(1L, 7L);
 
     verify(dashboard, times(2)).totalEntradas(eq(1L), eq(7L), any(), any());
     verify(dashboard, times(2)).totalSaidas(eq(1L), eq(7L), any(), any());
@@ -102,7 +109,7 @@ class AiContextoServiceTest {
     when(dashboard.breakdownEntrada(eq(1L), eq(7L), eq(inicioAnterior), any()))
         .thenReturn(List.of(new CategoryExpense(2L, "Salário", new BigDecimal("5000.00"))));
 
-    String contexto = new AiContextoService(dashboard).montarContexto(1L, 7L);
+    String contexto = contextoService(dashboard).montarContexto(1L, 7L);
 
     String nomeAnterior =
         inicioAnterior
@@ -131,8 +138,7 @@ class AiContextoServiceTest {
     when(aiClient.completar(any(), anyLong())).thenReturn("CONSULTA|ok");
     AiMemoryStore memoria = new AiMemoryStore();
     AiService service =
-        new AiService(
-            aiClient, memoria, new AiKnowledgeStore(), new AiContextoService(dashboard()));
+        new AiService(aiClient, memoria, new AiKnowledgeStore(), contextoService(dashboard()));
 
     service.processar("s1", "1", "7", "quanto gastei esse mês?");
 

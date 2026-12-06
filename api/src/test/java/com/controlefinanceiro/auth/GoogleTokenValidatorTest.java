@@ -116,6 +116,27 @@ class GoogleTokenValidatorTest {
   }
 
   @Test
+  void aceitaSomenteAsDuasFormasDoIssuerDoGoogle() throws Exception {
+    Field campo = GoogleTokenValidator.class.getDeclaredField("verifier");
+    campo.setAccessible(true);
+    GoogleIdTokenVerifier real =
+        (GoogleIdTokenVerifier)
+            campo.get(new GoogleTokenValidator("fixture-client-id", 1234, 5678));
+
+    for (String issuer : java.util.List.of("https://accounts.google.com", "accounts.google.com")) {
+      assertThat(tokenDoIssuer(issuer).verifyIssuer(real.getIssuers())).as(issuer).isTrue();
+    }
+    assertThat(tokenDoIssuer("https://accounts.exemplo.com").verifyIssuer(real.getIssuers()))
+        .isFalse();
+  }
+
+  private GoogleIdToken tokenDoIssuer(String issuer) {
+    GoogleIdToken token = token(SUB, EMAIL, true, NOME);
+    token.getPayload().setIssuer(issuer);
+    return token;
+  }
+
+  @Test
   void timeoutsTemValorPadraoDe3000MsNasPropriedades() throws Exception {
     Constructor<GoogleTokenValidator> construtor =
         GoogleTokenValidator.class.getConstructor(String.class, int.class, int.class);

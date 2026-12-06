@@ -27,6 +27,9 @@ class LancamentoLoteValidationTest {
   private LancamentoRepository lancamentos;
   private LancamentoService service;
   private Validator validator;
+  private CategoriaRepository categorias;
+  private UsuarioRepository usuarios;
+  private Categoria categoria;
 
   @BeforeEach
   void setup() {
@@ -35,14 +38,15 @@ class LancamentoLoteValidationTest {
     validator = fabrica;
 
     lancamentos = mock(LancamentoRepository.class);
-    CategoriaRepository categorias = mock(CategoriaRepository.class);
-    UsuarioRepository usuarios = mock(UsuarioRepository.class);
+    categorias = mock(CategoriaRepository.class);
+    usuarios = mock(UsuarioRepository.class);
     EntityManager entityManager = mock(EntityManager.class);
 
-    Categoria categoria = new Categoria();
+    categoria = new Categoria();
     categoria.setId(9L);
     categoria.setNome("Alimentação");
     categoria.setTipo("SAIDA");
+    categoria.setAtivo(true);
     when(categorias.findByIdAndEmpresaId(9L, 1L)).thenReturn(Optional.of(categoria));
 
     Usuario usuario = new Usuario();
@@ -123,6 +127,40 @@ class LancamentoLoteValidationTest {
                                 new BigDecimal("10.00"), "ENTRADA", LocalDate.of(2026, 11, 1))))));
     assertThat(erro.getIndiceLinha()).isZero();
     assertThat(erro).hasMessageContaining("incompatível");
+  }
+
+  @Test
+  @DisplayName("lote busca usuário e categoria uma vez só, não por linha")
+  void loteSemConsultaPorLinha() {
+    LancamentoLoteRequest.LancamentoLinha linha =
+        linha(new BigDecimal("10.00"), "SAIDA", LocalDate.of(2026, 11, 1));
+
+    assertThat(
+            service.processarLote(
+                1L, 7L, new LancamentoLoteRequest(java.util.Collections.nCopies(30, linha))))
+        .hasSize(30);
+
+    org.mockito.Mockito.verify(categorias).findByIdAndEmpresaId(9L, 1L);
+    org.mockito.Mockito.verify(usuarios).findByIdAndEmpresaId(7L, 1L);
+  }
+
+  @Test
+  @DisplayName("categoria desativada recusa a linha, com o índice e o motivo")
+  void categoriaDesativadaComIndice() {
+    categoria.setAtivo(false);
+
+    LinhaInvalidaException erro =
+        org.assertj.core.api.Assertions.catchThrowableOfType(
+            LinhaInvalidaException.class,
+            () ->
+                service.processarLote(
+                    1L,
+                    7L,
+                    new LancamentoLoteRequest(
+                        List.of(
+                            linha(new BigDecimal("10.00"), "SAIDA", LocalDate.of(2026, 11, 1))))));
+    assertThat(erro.getIndiceLinha()).isZero();
+    assertThat(erro).hasMessageContaining("desativada");
   }
 
   @Test

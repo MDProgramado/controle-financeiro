@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.controlefinanceiro.common.CategoriaDuplicadaException;
 import com.controlefinanceiro.common.CategoriaTipoIncompativelException;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
@@ -57,6 +58,34 @@ class CategoriaServiceTest {
 
     assertThat(categoria.getNome()).isEqualTo("Alimentação e mercados");
     assertThat(categoria.getTipo()).isEqualTo("SAIDA");
+  }
+
+  @Test
+  @DisplayName("editar para o nome de outra categoria dá o mesmo erro da criação")
+  void editarComNomeDuplicadoRejeitado() {
+    when(repository.existeComNomeETipo(1L, "lazer", "SAIDA", 5L)).thenReturn(true);
+    when(repository.existeComNomeETipo(1L, "lazer", "SAIDA", null)).thenReturn(true);
+    CategoriaRequest request = new CategoriaRequest("lazer", "SAIDA", false);
+
+    assertThatThrownBy(() -> service.editar(5L, 1L, request))
+        .isInstanceOf(CategoriaDuplicadaException.class)
+        .hasMessage("Já existe categoria com o nome 'lazer' e tipo 'SAIDA' nesta empresa");
+    assertThatThrownBy(() -> service.criar(1L, request))
+        .isInstanceOf(CategoriaDuplicadaException.class);
+
+    assertThat(categoria.getNome()).isEqualTo("Alimentação");
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("editar sem mudar nome nem tipo não esbarra em duplicata antiga")
+  void editarSemMudarNomeIgnoraDuplicataAntiga() {
+    when(repository.existeComNomeETipo(1L, "Alimentação", "SAIDA", 5L)).thenReturn(true);
+    when(repository.save(categoria)).thenReturn(categoria);
+
+    service.editar(5L, 1L, new CategoriaRequest("Alimentação", "SAIDA", true));
+
+    assertThat(categoria.isPessoal()).isTrue();
   }
 
   @Test

@@ -464,9 +464,30 @@ public class ImportacaoService {
           int ignorados = 0;
           int duplicados = 0;
 
+          // Categorias carregadas uma vez por confirmação, não uma vez por item.
+          List<Categoria> categoriasDoTenant = categoriaRepository.findByEmpresaId(empresaId);
+          Map<Long, Categoria> categorias = new HashMap<>();
+          categoriasDoTenant.forEach(c -> categorias.put(c.getId(), c));
+
+          // Chaves que esta confirmação pode gravar. Item sem categoria válida fica de fora: a
+          // gravação dele falha adiante, com o índice da linha.
+          Set<String> chavesCandidatas = new HashSet<>();
+          for (ImportacaoItem item : itensStaging) {
+            ConfirmarRequest.ConfirmarItem confirmarItem = selecao.get(item.getId());
+            Categoria categoria =
+                confirmarItem == null
+                    ? null
+                    : categorias.get(idDaCategoria(item, confirmarItem, categoriasDoTenant));
+            if (categoria != null) {
+              chavesCandidatas.add(chaveDedupe(item, categoria));
+              chavesCandidatas.add(chaveLegada(item, categoria));
+            }
+          }
+
           // D-08: chaves de dedupe já gravadas; chaves novas entram aqui dentro para pegar
           // duplicidade dentro do próprio lote.
-          Set<String> chavesGravadas = carregarChavesGravadas(empresaId, usuarioId);
+          Set<String> chavesGravadas =
+              carregarChavesGravadas(empresaId, usuarioId, chavesCandidatas);
 
           Usuario usuario = usuario(empresaId, usuarioId);
           FaturaCartao faturaCartao = null;
@@ -497,7 +518,13 @@ public class ImportacaoService {
             try {
               Gravado gravado =
                   gravarItem(
-                      documento, usuario, item, confirmarItem, chavesGravadas, faturaStaging);
+                      documento,
+                      usuario,
+                      item,
+                      categorias,
+                      idDaCategoria(item, confirmarItem, categoriasDoTenant),
+                      chavesGravadas,
+                      faturaStaging);
               if (gravado.duplicado()) {
                 duplicados++;
                 continue;
@@ -540,7 +567,8 @@ public class ImportacaoService {
       ImportacaoDocumento documento,
       Usuario usuario,
       ImportacaoItem item,
-      ConfirmarRequest.ConfirmarItem confirmarItem,
+      Map<Long, Categoria> categorias,
+      Long categoriaId,
       Set<String> chavesGravadas,
       ImportacaoFatura faturaStaging) {
 
@@ -553,53 +581,26 @@ public class ImportacaoService {
 
     String tipoCategoria = mapeadorCategoria.tipoCategoria(item.getTipo());
 
-    // Categoria: override do usuário > mapeada na análise > re-mapeamento por nome (fallback).
-    Long categoriaId =
-        confirmarItem.categoriaIdOverride() != null
-            ? confirmarItem.categoriaIdOverride()
-            : item.getCategoriaId();
-    if (categoriaId == null && item.getCategoriaNome() != null) {
-      MapeadorCategoria.ResultadoMapeamento remapeado =
-          mapeadorCategoria.mapear(
-              item.getCategoriaNome(), item.getTipo(), documento.getEmpresa().getId());
-      categoriaId = remapeado.categoriaId();
-    }
     if (categoriaId == null) {
       throw new ValidacaoException(
           "categoria não resolvida para '%s' — escolha uma categoria na confirmação"
               .formatted(item.getCategoriaNome()));
     }
 
-    final Long categoriaIdResolvida = categoriaId;
-    Categoria categoria =
-        categoriaRepository
-            .findByIdAndEmpresaId(categoriaIdResolvida, documento.getEmpresa().getId())
-            .orElseThrow(
-                () ->
-                    new ValidacaoException(
-                        "categoria %d não encontrada na empresa".formatted(categoriaIdResolvida)));
+    Categoria categoria = categorias.get(categoriaId);
+    if (categoria == null) {
+      throw new ValidacaoException("categoria %d não encontrada na empresa".formatted(categoriaId));
+    }
     if (!tipoCategoria.equals(categoria.getTipo())) {
       throw new ValidacaoException(
           "categoria '%s' é do tipo %s, incompatível com item do tipo %s"
               .formatted(categoria.getNome(), categoria.getTipo(), tipoCategoria));
     }
 
-    String chaveDedupe =
-        Deduplicador.comParcela(
-            Deduplicador.gerarChaveDedupe(
-                tipoCategoria,
-                item.getData(),
-                item.getValor(),
-                categoria.getNome(),
-                item.getDescricao(),
-                item.getOcorrenciaDedupe()),
-            item.getParcelaAtual(),
-            item.getParcelaTotal());
+    String chaveDedupe = chaveDedupe(item, categoria);
     item.setChaveDedupe(chaveDedupe);
-    String chaveLegada =
-        Deduplicador.gerarChaveDedupeLegada(
-            tipoCategoria, item.getData(), item.getValor(), categoria.getNome());
-    if (chavesGravadas.contains(chaveDedupe) || chavesGravadas.contains(chaveLegada)) {
+    if (chavesGravadas.contains(chaveDedupe)
+        || chavesGravadas.contains(chaveLegada(item, categoria))) {
       // D-08: mesmo tipo+data+valor+categoria/descrição/ocorrência já gravado - não duplica.
       // A chave legada cobre lançamentos importados antes da V25; depois dela, só a nova casa.
       item.setStatus("DUPLICADO");
@@ -620,6 +621,43 @@ public class ImportacaoService {
     Long lancamentoId =
         gravarLancamento(documento, usuario, item, categoria, tipoCategoria, chaveDedupe);
     return new Gravado(lancamentoId, null, null, false);
+  }
+
+  /** Categoria: override do usuário > mapeada na análise > re-mapeamento por nome (fallback). */
+  private Long idDaCategoria(
+      ImportacaoItem item,
+      ConfirmarRequest.ConfirmarItem confirmarItem,
+      List<Categoria> categoriasDoTenant) {
+    if (confirmarItem.categoriaIdOverride() != null) {
+      return confirmarItem.categoriaIdOverride();
+    }
+    if (item.getCategoriaId() != null || item.getCategoriaNome() == null) {
+      return item.getCategoriaId();
+    }
+    return mapeadorCategoria
+        .mapear(item.getCategoriaNome(), item.getTipo(), categoriasDoTenant)
+        .categoriaId();
+  }
+
+  private String chaveDedupe(ImportacaoItem item, Categoria categoria) {
+    return Deduplicador.comParcela(
+        Deduplicador.gerarChaveDedupe(
+            mapeadorCategoria.tipoCategoria(item.getTipo()),
+            item.getData(),
+            item.getValor(),
+            categoria.getNome(),
+            item.getDescricao(),
+            item.getOcorrenciaDedupe()),
+        item.getParcelaAtual(),
+        item.getParcelaTotal());
+  }
+
+  private String chaveLegada(ImportacaoItem item, Categoria categoria) {
+    return Deduplicador.gerarChaveDedupeLegada(
+        mapeadorCategoria.tipoCategoria(item.getTipo()),
+        item.getData(),
+        item.getValor(),
+        categoria.getNome());
   }
 
   /** Receita/Despesa paga → lancamento (tipo ENTRADA|SAIDA; nunca muda o contrato D-05/D-11). */
@@ -972,10 +1010,20 @@ public class ImportacaoService {
     return documentoRepository.save(documento);
   }
 
-  private Set<String> carregarChavesGravadas(Long empresaId, Long usuarioId) {
-    Set<String> chaves =
-        new HashSet<>(
-            lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(empresaId, usuarioId));
+  /**
+   * Chaves já gravadas que interessam às candidatas. Nos lançamentos a chave (nova ou legada) é
+   * comparada como está, então o banco filtra. Nos itens importados ela ainda pode ganhar a parcela
+   * aqui, por isso esses são lidos por inteiro.
+   */
+  private Set<String> carregarChavesGravadas(
+      Long empresaId, Long usuarioId, Set<String> candidatas) {
+    Set<String> chaves = new HashSet<>();
+    if (candidatas.isEmpty()) {
+      return chaves;
+    }
+    chaves.addAll(
+        lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(
+            empresaId, usuarioId, candidatas));
     itemRepository.findByEmpresaIdAndUsuarioIdAndStatus(empresaId, usuarioId, "IMPORTADO").stream()
         .filter(item -> item.getLancamentoId() != null || item.getContaAPagarId() != null)
         .filter(item -> item.getChaveDedupe() != null && !item.getChaveDedupe().isBlank())
@@ -995,31 +1043,32 @@ public class ImportacaoService {
     if (itens.isEmpty()) {
       return;
     }
-    Set<String> chavesExistentes = carregarChavesGravadas(empresaId, usuarioId);
+    Set<String> candidatas = new HashSet<>();
+    for (ImportacaoItem item : itens) {
+      if (item.getChaveDedupe() != null) {
+        candidatas.add(item.getChaveDedupe());
+      }
+      candidatas.add(chaveLegadaDaAnalise(item));
+    }
+    Set<String> chavesExistentes = carregarChavesGravadas(empresaId, usuarioId, candidatas);
 
     for (ImportacaoItem item : itens) {
-      boolean duplicado = false;
-      if (item.getChaveDedupe() != null && chavesExistentes.contains(item.getChaveDedupe())) {
-        duplicado = true;
-      } else {
-        String categoria =
-            item.getCategoriaNome() != null ? item.getCategoriaNome() : item.getDescricao();
-        String chaveLegada =
-            Deduplicador.gerarChaveDedupeLegada(
-                mapeadorCategoria.tipoCategoria(item.getTipo()),
-                item.getData(),
-                item.getValor(),
-                categoria);
-        if (chavesExistentes.contains(chaveLegada)) {
-          duplicado = true;
-        }
-      }
-      if (duplicado) {
+      if (chavesExistentes.contains(item.getChaveDedupe())
+          || chavesExistentes.contains(chaveLegadaDaAnalise(item))) {
         item.setAlerta(
             Deduplicador.acrescentarAlerta(
                 item.getAlerta(), "DUPLICADO_EXTERNO: já existe lançamento idêntico"));
       }
     }
+  }
+
+  /** Na análise o item ainda não tem categoria confirmada: vale o nome sugerido. */
+  private String chaveLegadaDaAnalise(ImportacaoItem item) {
+    return Deduplicador.gerarChaveDedupeLegada(
+        mapeadorCategoria.tipoCategoria(item.getTipo()),
+        item.getData(),
+        item.getValor(),
+        item.getCategoriaNome() != null ? item.getCategoriaNome() : item.getDescricao());
   }
 
   private ItemAnalise toItemAnalise(ImportacaoItem item) {

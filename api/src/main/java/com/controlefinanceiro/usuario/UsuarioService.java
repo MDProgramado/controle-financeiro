@@ -30,9 +30,12 @@ public class UsuarioService {
     Usuario usuario = buscar(empresaId, id);
     validarAlteracaoDeRole(empresaId, id, usuario, papel);
 
+    // Só o papel muda a sessão (ele vai no JWT): trocar o nome não pode derrubar o usuário.
+    if (!papel.valor().equals(usuario.getRole())) {
+      usuario.setTokenVersion(usuario.getTokenVersion() + 1);
+    }
     usuario.setNome(request.nome());
     usuario.setRole(papel.valor());
-    usuario.setTokenVersion(usuario.getTokenVersion() + 1);
     usuarioRepository.save(usuario);
     return paraResponse(usuario);
   }
@@ -96,14 +99,8 @@ public class UsuarioService {
   }
 
   private boolean ultimoAdminAtivo(Long empresaId) {
-    List<Usuario> usuarios = usuarioRepository.findByEmpresaId(empresaId);
-    if (usuarios == null) {
-      return true;
-    }
-    return usuarios.stream()
-            .filter(usuario -> usuario.isAtivo() && "ADMIN".equals(usuario.getRole()))
-            .count()
-        <= 1;
+    // Com trava: dois ADMIN rebaixando um ao outro ao mesmo tempo deixariam a empresa sem nenhum.
+    return usuarioRepository.travarAdminsAtivos(empresaId).size() <= 1;
   }
 
   private Usuario buscar(Long empresaId, Long id) {

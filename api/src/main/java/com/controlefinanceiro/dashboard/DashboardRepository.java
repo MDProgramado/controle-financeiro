@@ -1,6 +1,7 @@
 package com.controlefinanceiro.dashboard;
 
 import com.controlefinanceiro.dashboard.dto.CategoryExpense;
+import com.controlefinanceiro.dashboard.dto.TotalMensal;
 import com.controlefinanceiro.lancamento.Lancamento;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,6 +33,18 @@ public interface DashboardRepository extends JpaRepository<Lancamento, Long> {
           + "WHERE l.empresa.id = :empresaId AND l.usuario.id = :usuarioId "
           + "AND l.tipo = 'SAIDA' AND l.data BETWEEN :dataInicio AND :dataFim")
   BigDecimal totalSaidas(
+      @Param("empresaId") Long empresaId,
+      @Param("usuarioId") Long usuarioId,
+      @Param("dataInicio") LocalDate dataInicio,
+      @Param("dataFim") LocalDate dataFim);
+
+  @Query(
+      "SELECT new com.controlefinanceiro.dashboard.dto.TotalMensal("
+          + "YEAR(l.data), MONTH(l.data), l.tipo, SUM(l.valor)) FROM Lancamento l "
+          + "WHERE l.empresa.id = :empresaId AND l.usuario.id = :usuarioId "
+          + "AND l.data BETWEEN :dataInicio AND :dataFim "
+          + "GROUP BY YEAR(l.data), MONTH(l.data), l.tipo")
+  List<TotalMensal> totaisPorMes(
       @Param("empresaId") Long empresaId,
       @Param("usuarioId") Long usuarioId,
       @Param("dataInicio") LocalDate dataInicio,

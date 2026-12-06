@@ -3,6 +3,8 @@ package com.controlefinanceiro.dashboard;
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.UsuarioContext;
 import com.controlefinanceiro.dashboard.dto.DashboardResponse;
+import com.controlefinanceiro.dashboard.dto.SerieMensal;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,5 +33,15 @@ public class DashboardController {
     return ResponseEntity.ok(
         dashboardService.obterDashboard(
             TenantContext.getEmpresaId(), UsuarioContext.getUsuarioId(), ano, mes));
+  }
+
+  /** GET /api/dashboard/serie?ano=&mes=&meses=6 — totais mês a mês, terminando em ano/mes. */
+  @GetMapping("/serie")
+  public List<SerieMensal> serie(
+      @RequestParam Integer ano,
+      @RequestParam Integer mes,
+      @RequestParam(defaultValue = "6") Integer meses) {
+    return dashboardService.obterSerie(
+        TenantContext.getEmpresaId(), UsuarioContext.getUsuarioId(), ano, mes, meses);
   }
 }

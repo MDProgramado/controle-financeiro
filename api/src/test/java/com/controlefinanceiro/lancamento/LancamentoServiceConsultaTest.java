@@ -34,6 +34,7 @@ class LancamentoServiceConsultaTest {
 
   private LancamentoRepository lancamentos;
   private LancamentoService service;
+  private Categoria categoria;
 
   @BeforeEach
   void setup() {
@@ -42,10 +43,11 @@ class LancamentoServiceConsultaTest {
     UsuarioRepository usuarios = mock(UsuarioRepository.class);
     EntityManager entityManager = mock(EntityManager.class);
 
-    Categoria categoria = new Categoria();
+    categoria = new Categoria();
     categoria.setId(9L);
     categoria.setNome("Alimentação");
     categoria.setTipo("SAIDA");
+    categoria.setAtivo(true);
     when(categorias.findByIdAndEmpresaId(9L, 1L)).thenReturn(Optional.of(categoria));
 
     Usuario usuario = new Usuario();
@@ -143,6 +145,51 @@ class LancamentoServiceConsultaTest {
     assertThat(captor.getAllValues().get(1).getCanal()).isEqualTo("WHATSAPP");
     assertThat(captor.getAllValues().get(1).getMessageIdOrigem()).isEqualTo("msg-1");
     assertThat(captor.getAllValues().get(1).getOrigem()).isNull();
+  }
+
+  @Test
+  @DisplayName("categoria desativada recusa lançamento novo, mas não o pagamento de uma conta")
+  void categoriaDesativadaRecusaNovoMasAceitaPagamento() {
+    categoria.setAtivo(false);
+    LancamentoRequest request =
+        new LancamentoRequest(9L, "SAIDA", new BigDecimal("12.34"), LocalDate.of(2026, 11, 3), "x");
+
+    assertThatThrownBy(() -> service.criar(1L, 7L, request))
+        .isInstanceOf(com.controlefinanceiro.common.ValidacaoException.class)
+        .hasMessageContaining("desativada");
+    assertThatThrownBy(() -> service.criarComCanal(1L, 7L, request, "WHATSAPP", "msg-1"))
+        .isInstanceOf(com.controlefinanceiro.common.ValidacaoException.class);
+    verify(lancamentos, org.mockito.Mockito.never()).save(any());
+
+    service.criarPagamento(1L, 7L, request);
+
+    ArgumentCaptor<Lancamento> captor = ArgumentCaptor.forClass(Lancamento.class);
+    verify(lancamentos).save(captor.capture());
+    assertThat(captor.getValue().getOrigem()).isEqualTo("MANUAL");
+    assertThat(captor.getValue().getCategoria()).isSameAs(categoria);
+  }
+
+  @Test
+  @DisplayName("editar mantém a categoria desativada que já tinha, mas não troca para uma")
+  void editarComCategoriaDesativada() {
+    categoria.setAtivo(false);
+    LancamentoRequest request =
+        new LancamentoRequest(9L, "SAIDA", new BigDecimal("20.00"), LocalDate.of(2026, 11, 3), "x");
+    Lancamento lancamento = new Lancamento();
+    lancamento.setCategoria(categoria);
+    when(lancamentos.findByIdAndEmpresaIdAndUsuarioId(5L, 1L, 7L))
+        .thenReturn(Optional.of(lancamento));
+
+    service.editar(5L, 1L, 7L, request);
+    assertThat(lancamento.getValor()).isEqualByComparingTo("20.00");
+
+    Categoria outra = new Categoria();
+    outra.setId(10L);
+    lancamento.setCategoria(outra);
+    assertThatThrownBy(() -> service.editar(5L, 1L, 7L, request))
+        .isInstanceOf(com.controlefinanceiro.common.ValidacaoException.class)
+        .hasMessageContaining("desativada");
+    assertThat(lancamento.getCategoria()).isSameAs(outra);
   }
 
   @Test

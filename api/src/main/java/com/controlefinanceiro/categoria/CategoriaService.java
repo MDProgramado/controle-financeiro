@@ -49,12 +49,7 @@ public class CategoriaService {
   public CategoriaResponse criar(Long empresaId, CategoriaRequest request) {
     validarTipo(request.tipo());
 
-    if (categoriaRepository.existsByEmpresaIdAndNomeAndTipo(
-        empresaId, request.nome(), request.tipo())) {
-      throw new CategoriaDuplicadaException(
-          "Já existe categoria com o nome '%s' e tipo '%s' nesta empresa"
-              .formatted(request.nome(), request.tipo()));
-    }
+    validarDuplicidade(empresaId, request, null);
 
     Categoria categoria = new Categoria();
     categoria.setEmpresa(entityManager.getReference(Empresa.class, empresaId));
@@ -94,6 +89,12 @@ public class CategoriaService {
                   .formatted(categoria.getNome(), categoria.getTipo()));
     }
 
+    // Só quando nome ou tipo mudam: duplicatas antigas, que diferem na caixa, seguem editáveis.
+    if (!categoria.getNome().equals(request.nome())
+        || !categoria.getTipo().equals(request.tipo())) {
+      validarDuplicidade(empresaId, request, id);
+    }
+
     categoria.setNome(request.nome());
     categoria.setTipo(request.tipo());
     categoria.setPessoal(request.pessoal());
@@ -120,6 +121,15 @@ public class CategoriaService {
 
     categoria.setAtivo(false);
     categoriaRepository.save(categoria);
+  }
+
+  private void validarDuplicidade(Long empresaId, CategoriaRequest request, Long ignorarId) {
+    if (categoriaRepository.existeComNomeETipo(
+        empresaId, request.nome(), request.tipo(), ignorarId)) {
+      throw new CategoriaDuplicadaException(
+          "Já existe categoria com o nome '%s' e tipo '%s' nesta empresa"
+              .formatted(request.nome(), request.tipo()));
+    }
   }
 
   private void validarTipo(String tipo) {

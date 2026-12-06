@@ -390,7 +390,10 @@ class ImportacaoServiceTest {
     LocalDate data = LocalDate.of(2026, 11, 3);
     BigDecimal valor = new BigDecimal("45.00");
     String existente = Deduplicador.gerarChaveDedupe("SAIDA", data, valor, "Outros", "Café", 0);
-    when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(EMPRESA_ID, 7L))
+    when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(
+            org.mockito.ArgumentMatchers.eq(EMPRESA_ID),
+            org.mockito.ArgumentMatchers.eq(7L),
+            org.mockito.ArgumentMatchers.argThat(chaves -> chaves.contains(existente))))
         .thenReturn(List.of(existente));
     when(pdfTextoExtractor.extrair(any())).thenReturn("fatura cartão");
     when(iaExtracaoService.extrair(anyString(), anyList(), anyString(), any()))

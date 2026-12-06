@@ -113,12 +113,54 @@ class HelpdeskAutorizacaoIntegrationTest {
   }
 
   @Test
-  @DisplayName("ADMIN nao acessa rotas de usuario do helpdesk")
-  void adminNaoAcessaRotasDeUsuario() {
-    assertThat(get("/api/helpdesk/tickets", tokenAdmin).getStatusCode())
-        .isEqualTo(HttpStatus.FORBIDDEN);
-    assertThat(get("/api/helpdesk/tickets/1", tokenAdmin).getStatusCode())
-        .isEqualTo(HttpStatus.FORBIDDEN);
+  @DisplayName("ADMIN abre chamado e, nas rotas de usuario, so ve os proprios")
+  void adminAbreChamadoEVeSoOsProprios() throws Exception {
+    JsonNode doUsuario =
+        json(
+            post(
+                "/api/helpdesk/tickets",
+                "{\"assunto\":\"Do usuario\",\"descricao\":\"x\"}",
+                tokenUser));
+    JsonNode doAdmin =
+        json(
+            post(
+                "/api/helpdesk/tickets",
+                "{\"assunto\":\"Do admin\",\"descricao\":\"x\"}",
+                tokenAdmin));
+
+    JsonNode lista = json(get("/api/helpdesk/tickets", tokenAdmin)).get("tickets");
+    assertThat(lista).hasSize(1);
+    assertThat(lista.get(0).get("id").asLong()).isEqualTo(doAdmin.get("id").asLong());
+    assertThat(
+            get("/api/helpdesk/tickets/" + doUsuario.get("id").asLong(), tokenAdmin)
+                .getStatusCode())
+        .isEqualTo(HttpStatus.NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName("chamado FECHADO responde 409 a novas mensagens")
+  void chamadoFechadoResponde409() throws Exception {
+    long id =
+        json(post("/api/helpdesk/tickets", "{\"assunto\":\"a\",\"descricao\":\"b\"}", tokenUser))
+            .get("id")
+            .asLong();
+    json(
+        patch(
+            "/api/admin/helpdesk/tickets/" + id + "/status",
+            "{\"status\":\"FECHADO\"}",
+            tokenAdmin));
+
+    assertThat(
+            post("/api/helpdesk/tickets/" + id + "/mensagens", "{\"conteudo\":\"oi\"}", tokenUser)
+                .getStatusCode())
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(
+            post(
+                    "/api/admin/helpdesk/tickets/" + id + "/mensagens",
+                    "{\"conteudo\":\"oi\"}",
+                    tokenAdmin)
+                .getStatusCode())
+        .isEqualTo(HttpStatus.CONFLICT);
   }
 
   @Test

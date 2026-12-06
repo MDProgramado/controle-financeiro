@@ -104,8 +104,9 @@ public class SecurityConfig {
                     .denyAll()
                     .requestMatchers("/api/ai/rag/**")
                     .hasRole("ADMIN")
+                    // ADMIN também abre chamado; em /api/helpdesk ele só vê os próprios
                     .requestMatchers("/api/helpdesk/**")
-                    .hasRole("USER")
+                    .hasAnyRole("USER", "ADMIN")
                     .requestMatchers("/api/admin/helpdesk/**")
                     .hasRole("ADMIN")
                     .anyRequest()

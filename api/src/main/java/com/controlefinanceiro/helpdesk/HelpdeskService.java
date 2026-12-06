@@ -1,5 +1,6 @@
 package com.controlefinanceiro.helpdesk;
 
+import com.controlefinanceiro.common.OperacaoConflitanteException;
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.TicketNaoEncontradoException;
 import com.controlefinanceiro.common.UsuarioContext;
@@ -125,6 +126,10 @@ public class HelpdeskService {
 
   private TicketMensagemResponse salvarMensagem(
       HelpdeskTicket ticket, OrigemMensagem origem, String conteudo, Long usuarioId) {
+    if (ticket.getStatus() == TicketStatus.FECHADO) {
+      throw new OperacaoConflitanteException(
+          "Este chamado está fechado e não aceita novas respostas.");
+    }
     HelpdeskMensagem mensagem = new HelpdeskMensagem();
     mensagem.setTicket(ticket);
     mensagem.setEmpresa(referenciaEmpresa());

@@ -1,8 +1,10 @@
 package com.controlefinanceiro.usuario;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -43,6 +45,16 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
   int revogarTokens(@Param("id") Long id, @Param("empresaId") Long empresaId);
 
   Optional<Usuario> findByGoogleSub(String googleSub);
+
+  /**
+   * Trava os ADMIN ativos da empresa, em ordem de id (sem deadlock), até o fim da transação. Quem
+   * esperou a trava relê o estado já gravado pela outra transação.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select u from Usuario u where u.empresa.id = :empresaId and u.role = 'ADMIN'"
+          + " and u.ativo = true order by u.id")
+  List<Usuario> travarAdminsAtivos(@Param("empresaId") Long empresaId);
 
   @Query("select u from Usuario u left join fetch u.empresa where u.empresa.id = :empresaId")
   List<Usuario> findByEmpresaId(@Param("empresaId") Long empresaId);

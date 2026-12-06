@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,23 +48,6 @@ public class WhatsappConfirmacaoService {
   private final Relogio relogio;
   private final ContaAPagarCadastroService contaCadastroService;
 
-  /** Sem contas a pagar (testes só de lançamento). */
-  public WhatsappConfirmacaoService(
-      WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
-      UsuarioTelefoneRepository telefoneRepository,
-      LancamentoService lancamentoService,
-      CategoriaDaProposta categoriaDaProposta,
-      Relogio relogio) {
-    this(
-        confirmacaoRepository,
-        telefoneRepository,
-        lancamentoService,
-        categoriaDaProposta,
-        relogio,
-        null);
-  }
-
-  @Autowired
   public WhatsappConfirmacaoService(
       WhatsappConfirmacaoPendenteRepository confirmacaoRepository,
       UsuarioTelefoneRepository telefoneRepository,
@@ -325,7 +307,7 @@ public class WhatsappConfirmacaoService {
     String descricao = (String) proposta.getOrDefault("descricao", "");
     Long categoriaId = paraLong(proposta.get("categoriaId"));
     String categoriaNome = (String) proposta.get("categoriaNome");
-    // A categoria pode ter sido excluída ou mudado de tipo nas 24h da pendência: resolve de novo.
+    // A categoria pode ter sido desativada ou mudado de tipo nas 24h da pendência: resolve de novo.
     if (categoriaId == null || !categoriaDaProposta.valida(empresaId, categoriaId, tipo)) {
       CategoriaDaProposta.Resolvida resolvida =
           categoriaDaProposta.resolver(empresaId, (String) proposta.get("categoriaSugerida"), tipo);
@@ -352,9 +334,6 @@ public class WhatsappConfirmacaoService {
    * dois "sim" não criam a conta em dobro). Categoria de SAÍDA revalidada, como no lançamento.
    */
   private String gravarConta(Map<String, Object> proposta, Long empresaId, Long usuarioId) {
-    if (contaCadastroService == null) {
-      throw new IllegalStateException("Cadastro de contas a pagar indisponível");
-    }
     String descricao = (String) proposta.get("descricao");
     BigDecimal valor = new BigDecimal((String) proposta.get("valor"));
     LocalDate vencimento = LocalDate.parse((String) proposta.get("vencimento"));

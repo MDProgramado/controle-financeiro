@@ -104,7 +104,7 @@ class UsuarioServiceTest {
   void ultimoAdminAtivoProtegido() {
     Usuario unicoAdmin = usuario(1L, "ADMIN", 0);
     when(usuarioRepository.findByIdAndEmpresaId(1L, 10L)).thenReturn(Optional.of(unicoAdmin));
-    when(usuarioRepository.findByEmpresaId(10L)).thenReturn(List.of(unicoAdmin));
+    when(usuarioRepository.travarAdminsAtivos(10L)).thenReturn(List.of(unicoAdmin));
 
     assertThatThrownBy(() -> service.alterarRole(10L, 1L, "USER"))
         .isInstanceOf(UltimoAdminAtivoException.class);
@@ -135,6 +135,32 @@ class UsuarioServiceTest {
   }
 
   @Test
+  @DisplayName("trocar só o nome não invalida a sessão do usuário")
+  void atualizarSoNomeMantemTokenVersion() {
+    Usuario usuario = usuario(3L, "USER", 4);
+    when(usuarioRepository.findByIdAndEmpresaId(3L, 10L)).thenReturn(Optional.of(usuario));
+
+    service.atualizar(3L, new AtualizarUsuarioRequest("Nome Novo", "USER"));
+
+    assertThat(usuario.getNome()).isEqualTo("Nome Novo");
+    assertThat(usuario.getTokenVersion()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName("com outro ADMIN ativo, rebaixar é permitido e invalida a sessão")
+  void rebaixarComOutroAdminAtivo() {
+    Usuario alvo = usuario(1L, "ADMIN", 0);
+    when(usuarioRepository.findByIdAndEmpresaId(1L, 10L)).thenReturn(Optional.of(alvo));
+    when(usuarioRepository.travarAdminsAtivos(10L))
+        .thenReturn(List.of(alvo, usuario(2L, "ADMIN", 0)));
+
+    service.atualizar(1L, new AtualizarUsuarioRequest("Alvo", "USER"));
+
+    assertThat(alvo.getRole()).isEqualTo("USER");
+    assertThat(alvo.getTokenVersion()).isEqualTo(1);
+  }
+
+  @Test
   void atualizarRejeitaRoleForaDoEnum() {
     assertThatThrownBy(() -> service.atualizar(2L, new AtualizarUsuarioRequest("Nome", "ROOT")))
         .isInstanceOf(RoleInvalidoException.class);
@@ -160,7 +186,7 @@ class UsuarioServiceTest {
   void atualizarNaoRebaixaUltimoAdminAtivo() {
     Usuario unicoAdmin = usuario(1L, "ADMIN", 0);
     when(usuarioRepository.findByIdAndEmpresaId(1L, 10L)).thenReturn(Optional.of(unicoAdmin));
-    when(usuarioRepository.findByEmpresaId(10L)).thenReturn(List.of(unicoAdmin));
+    when(usuarioRepository.travarAdminsAtivos(10L)).thenReturn(List.of(unicoAdmin));
 
     assertThatThrownBy(() -> service.atualizar(1L, new AtualizarUsuarioRequest("Admin", "USER")))
         .isInstanceOf(UltimoAdminAtivoException.class);
@@ -200,7 +226,7 @@ class UsuarioServiceTest {
   void excluirNaoDesativaUltimoAdminAtivo() {
     Usuario unicoAdmin = usuario(1L, "ADMIN", 0);
     when(usuarioRepository.findByIdAndEmpresaId(1L, 10L)).thenReturn(Optional.of(unicoAdmin));
-    when(usuarioRepository.findByEmpresaId(10L)).thenReturn(List.of(unicoAdmin));
+    when(usuarioRepository.travarAdminsAtivos(10L)).thenReturn(List.of(unicoAdmin));
 
     assertThatThrownBy(() -> service.excluir(1L)).isInstanceOf(UltimoAdminAtivoException.class);
 

@@ -18,7 +18,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -54,6 +56,24 @@ public class LancamentoService {
     return salvar(empresaId, usuarioId, request, null, null, "MANUAL");
   }
 
+  /**
+   * Lançamento que paga uma conta já existente. Aceita categoria desativada: a conta foi cadastrada
+   * quando ela ainda valia e precisa poder ser paga.
+   */
+  @Transactional
+  public LancamentoResponse criarPagamento(
+      Long empresaId, Long usuarioId, LancamentoRequest request) {
+    validarRequest(request);
+    return salvar(
+        empresaId,
+        usuario(empresaId, usuarioId),
+        categoria(empresaId, request.categoriaId()),
+        request,
+        null,
+        null,
+        "MANUAL");
+  }
+
   @Transactional
   public LancamentoResponse criarComCanal(
       Long empresaId,
@@ -74,7 +94,13 @@ public class LancamentoService {
             .findByIdAndEmpresaIdAndUsuarioId(id, empresaId, usuarioId)
             .orElseThrow(() -> naoEncontrado(id, empresaId));
 
-    Categoria categoria = categoria(empresaId, request.categoriaId());
+    // Manter a categoria que o lançamento já tem vale mesmo se ela foi desativada depois.
+    boolean mesmaCategoria =
+        Objects.equals(lancamento.getCategoria().getId(), request.categoriaId());
+    Categoria categoria =
+        mesmaCategoria
+            ? categoria(empresaId, request.categoriaId())
+            : categoriaAtiva(empresaId, request.categoriaId());
     validarIntegridadeCategoriaTipo(categoria, request.tipo());
 
     lancamento.setCategoria(categoria);
@@ -187,9 +213,19 @@ public class LancamentoService {
     }
 
     List<LancamentoResponse> criados = new ArrayList<>(linhas.size());
+    // Usuário e cada categoria são buscados uma vez por lote, não uma vez por linha.
+    Usuario usuario = null;
+    Map<Long, Categoria> categorias = new HashMap<>();
     for (int i = 0; i < linhas.size(); i++) {
       try {
-        criados.add(criar(empresaId, usuarioId, linhas.get(i).toRequest()));
+        LancamentoRequest request = linhas.get(i).toRequest();
+        validarRequest(request);
+        Categoria categoria =
+            categorias.computeIfAbsent(request.categoriaId(), id -> categoriaAtiva(empresaId, id));
+        if (usuario == null) {
+          usuario = usuario(empresaId, usuarioId);
+        }
+        criados.add(salvar(empresaId, usuario, categoria, request, null, null, "MANUAL"));
       } catch (RuntimeException ex) {
         throw LinhaInvalidaException.de(i, ex);
       }
@@ -205,10 +241,28 @@ public class LancamentoService {
       String messageIdOrigem,
       String origem) {
     validarRequest(request);
-    Categoria categoria = categoria(empresaId, request.categoriaId());
+    Categoria categoria = categoriaAtiva(empresaId, request.categoriaId());
+    return salvar(
+        empresaId,
+        usuario(empresaId, usuarioId),
+        categoria,
+        request,
+        canal,
+        messageIdOrigem,
+        origem);
+  }
+
+  private LancamentoResponse salvar(
+      Long empresaId,
+      Usuario usuario,
+      Categoria categoria,
+      LancamentoRequest request,
+      String canal,
+      String messageIdOrigem,
+      String origem) {
     validarIntegridadeCategoriaTipo(categoria, request.tipo());
 
-    Lancamento lancamento = novoLancamento(empresaId, usuarioId, categoria, request);
+    Lancamento lancamento = novoLancamento(empresaId, usuario, categoria, request);
     lancamento.setOrigem(origem);
     lancamento.setCanal(canal);
     lancamento.setMessageIdOrigem(messageIdOrigem);
@@ -216,12 +270,7 @@ public class LancamentoService {
   }
 
   private Lancamento novoLancamento(
-      Long empresaId, Long usuarioId, Categoria categoria, LancamentoRequest request) {
-    Usuario usuario =
-        usuarioRepository
-            .findByIdAndEmpresaId(Objects.requireNonNull(usuarioId, "usuarioId"), empresaId)
-            .orElseThrow(() -> new NaoAutorizadoException("Usuário não encontrado"));
-
+      Long empresaId, Usuario usuario, Categoria categoria, LancamentoRequest request) {
     Lancamento lancamento = new Lancamento();
     lancamento.setEmpresa(entityManager.getReference(Empresa.class, empresaId));
     lancamento.setUsuario(usuario);
@@ -231,6 +280,23 @@ public class LancamentoService {
     lancamento.setData(request.data());
     lancamento.setDescricao(request.descricao());
     return lancamento;
+  }
+
+  private Usuario usuario(Long empresaId, Long usuarioId) {
+    return usuarioRepository
+        .findByIdAndEmpresaId(Objects.requireNonNull(usuarioId, "usuarioId"), empresaId)
+        .orElseThrow(() -> new NaoAutorizadoException("Usuário não encontrado"));
+  }
+
+  /** Categoria para um lançamento novo: desativada não aceita mais lançamentos. */
+  private Categoria categoriaAtiva(Long empresaId, Long categoriaId) {
+    Categoria categoria = categoria(empresaId, categoriaId);
+    if (!categoria.isAtivo()) {
+      throw new ValidacaoException(
+          "A categoria '%s' está desativada. Escolha outra categoria."
+              .formatted(categoria.getNome()));
+    }
+    return categoria;
   }
 
   private Categoria categoria(Long empresaId, Long categoriaId) {

@@ -115,7 +115,7 @@ class ContaAPagarServiceTest {
     ContaAPagar conta = conta(false);
     when(repository.findByIdAndEmpresaIdAndUsuarioId(10L, EMPRESA_ID, USUARIO_ID))
         .thenReturn(Optional.of(conta));
-    when(lancamentoService.criar(eq(EMPRESA_ID), eq(USUARIO_ID), any()))
+    when(lancamentoService.criarPagamento(eq(EMPRESA_ID), eq(USUARIO_ID), any()))
         .thenReturn(
             new LancamentoResponse(
                 99L, "SAIDA", conta.getValor(), PAGAMENTO, "Pagamento", "Despesas", "SAIDA"));
@@ -123,7 +123,7 @@ class ContaAPagarServiceTest {
     service.pagar(10L, EMPRESA_ID, USUARIO_ID, null);
 
     ArgumentCaptor<LancamentoRequest> captor = ArgumentCaptor.forClass(LancamentoRequest.class);
-    verify(lancamentoService).criar(eq(EMPRESA_ID), eq(USUARIO_ID), captor.capture());
+    verify(lancamentoService).criarPagamento(eq(EMPRESA_ID), eq(USUARIO_ID), captor.capture());
     assertThat(captor.getValue().data()).isEqualTo(LocalDate.of(2026, 11, 29));
   }
 
@@ -132,7 +132,7 @@ class ContaAPagarServiceTest {
     ContaAPagar conta = conta(false);
     when(repository.findByIdAndEmpresaIdAndUsuarioId(10L, EMPRESA_ID, USUARIO_ID))
         .thenReturn(Optional.of(conta));
-    when(lancamentoService.criar(eq(EMPRESA_ID), eq(USUARIO_ID), any()))
+    when(lancamentoService.criarPagamento(eq(EMPRESA_ID), eq(USUARIO_ID), any()))
         .thenReturn(
             new LancamentoResponse(
                 99L,
@@ -148,7 +148,7 @@ class ContaAPagarServiceTest {
     assertThat(resposta.pago()).isTrue();
     assertThat(resposta.status()).isEqualTo("PAGO");
     ArgumentCaptor<LancamentoRequest> captor = ArgumentCaptor.forClass(LancamentoRequest.class);
-    verify(lancamentoService).criar(eq(EMPRESA_ID), eq(USUARIO_ID), captor.capture());
+    verify(lancamentoService).criarPagamento(eq(EMPRESA_ID), eq(USUARIO_ID), captor.capture());
     assertThat(captor.getValue().tipo()).isEqualTo("SAIDA");
     assertThat(captor.getValue().categoriaId()).isEqualTo(CATEGORIA_ID);
     assertThat(captor.getValue().valor()).isEqualByComparingTo("123.45");
@@ -162,7 +162,7 @@ class ContaAPagarServiceTest {
     conta.setDescricao("B".repeat(250));
     when(repository.findByIdAndEmpresaIdAndUsuarioId(10L, EMPRESA_ID, USUARIO_ID))
         .thenReturn(Optional.of(conta));
-    when(lancamentoService.criar(eq(EMPRESA_ID), eq(USUARIO_ID), any()))
+    when(lancamentoService.criarPagamento(eq(EMPRESA_ID), eq(USUARIO_ID), any()))
         .thenReturn(
             new LancamentoResponse(
                 99L, "SAIDA", conta.getValor(), PAGAMENTO, "Pagamento", "Despesas", "SAIDA"));
@@ -170,7 +170,7 @@ class ContaAPagarServiceTest {
     service.pagar(10L, EMPRESA_ID, USUARIO_ID, PAGAMENTO);
 
     ArgumentCaptor<LancamentoRequest> captor = ArgumentCaptor.forClass(LancamentoRequest.class);
-    verify(lancamentoService).criar(eq(EMPRESA_ID), eq(USUARIO_ID), captor.capture());
+    verify(lancamentoService).criarPagamento(eq(EMPRESA_ID), eq(USUARIO_ID), captor.capture());
     assertThat(captor.getValue().descricao()).hasSize(200);
   }
 
@@ -182,7 +182,7 @@ class ContaAPagarServiceTest {
 
     assertThatThrownBy(() -> service.pagar(10L, EMPRESA_ID, USUARIO_ID, PAGAMENTO))
         .isInstanceOf(ContaAPagarJaPagaException.class);
-    verify(lancamentoService, never()).criar(any(), any(), any());
+    verify(lancamentoService, never()).criarPagamento(any(), any(), any());
   }
 
   @Test
@@ -192,7 +192,7 @@ class ContaAPagarServiceTest {
 
     assertThatThrownBy(() -> service.pagar(10L, EMPRESA_ID, USUARIO_ID, PAGAMENTO))
         .isInstanceOf(ContaAPagarNaoEncontradoException.class);
-    verify(lancamentoService, never()).criar(any(), any(), any());
+    verify(lancamentoService, never()).criarPagamento(any(), any(), any());
   }
 
   @Test

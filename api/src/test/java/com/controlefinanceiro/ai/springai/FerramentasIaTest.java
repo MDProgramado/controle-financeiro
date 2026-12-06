@@ -75,7 +75,9 @@ class FerramentasIaTest {
     logs.start();
     ((Logger) LoggerFactory.getLogger(ProcessadorExcecaoFerramentas.class)).addAppender(logs);
     financeiras = mock(FerramentasFinanceiras.class);
-    ferramentas = new FerramentasIa(financeiras);
+    ferramentas =
+        new FerramentasIa(
+            financeiras, mock(com.controlefinanceiro.ai.tools.FerramentaContasAPagar.class));
   }
 
   @AfterEach

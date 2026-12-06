@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +39,9 @@ public class JwtService {
   /** D-01: validade de 8 horas. */
   static final Duration VALIDADE = Duration.ofHours(8);
 
+  static final String EMISSOR = "controle-financeiro";
+  static final String AUDIENCIA = "controle-financeiro-api";
+
   private static final int TAMANHO_MINIMO_SEGREDO_BYTES = 32;
 
   private final SecretKey chave;
@@ -65,6 +69,10 @@ public class JwtService {
     Instant agora = Instant.now();
     JwtClaimsSet claims =
         JwtClaimsSet.builder()
+            // Emitidos, mas ainda NÃO validados no decoder: validar já derrubaria as sessões
+            // abertas. Só exigir depois que todo token sem iss/aud tiver expirado (8h).
+            .issuer(EMISSOR)
+            .audience(List.of(AUDIENCIA))
             .subject(usuario.getEmail())
             .claim("empresa_id", usuario.getEmpresa().getId())
             .claim("usuario_id", usuario.getId())

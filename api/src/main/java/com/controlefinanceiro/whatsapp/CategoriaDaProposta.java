@@ -5,6 +5,7 @@ import com.controlefinanceiro.categoria.CategoriaRepository;
 import com.controlefinanceiro.empresa.EmpresaRepository;
 import com.controlefinanceiro.importacao.MapeadorCategoria;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -55,7 +56,7 @@ public class CategoriaDaProposta {
    */
   @Transactional
   public Resolvida resolver(Long empresaId, String sugerida, String tipo) {
-    MapeadorCategoria.ResultadoMapeamento r = mapeador.mapear(sugerida, tipo, empresaId);
+    MapeadorCategoria.ResultadoMapeamento r = mapeador.mapear(sugerida, tipo, ativas(empresaId));
     if (r.categoriaId() != null) {
       return new Resolvida(r.categoriaId(), r.categoriaNome(), r.necessitaRevisao());
     }
@@ -66,9 +67,25 @@ public class CategoriaDaProposta {
         .setParameter("chave", LOCK_CATEGORIA_FALLBACK)
         .setParameter("empresa", empresaId.intValue())
         .getSingleResult();
-    r = mapeador.mapear(sugerida, tipo, empresaId); // outra transação pode ter acabado de criar
+    // Outra transação pode ter acabado de criar.
+    r = mapeador.mapear(sugerida, tipo, ativas(empresaId));
     if (r.categoriaId() != null) {
       return new Resolvida(r.categoriaId(), r.categoriaNome(), true);
+    }
+    // Existe, mas desativada: reativa. Criar outra igual violaria a unicidade do nome, e lançar
+    // na desativada é recusado.
+    String nomeOutros = r.categoriaNome();
+    Categoria desativada =
+        categoriaRepository.findByEmpresaId(empresaId).stream()
+            .filter(c -> !c.isAtivo() && tipoDaCategoria(tipo).equals(c.getTipo()))
+            .filter(c -> nomeOutros.equalsIgnoreCase(c.getNome()))
+            .findFirst()
+            .orElse(null);
+    if (desativada != null) {
+      desativada.setAtivo(true);
+      categoriaRepository.save(desativada);
+      LOG.info("Categoria padrão reativada para a empresa {} (WhatsApp)", empresaId);
+      return new Resolvida(desativada.getId(), desativada.getNome(), true);
     }
     Categoria outros = new Categoria();
     outros.setEmpresa(empresaRepository.getReferenceById(empresaId));
@@ -81,11 +98,18 @@ public class CategoriaDaProposta {
     return new Resolvida(outros.getId(), outros.getNome(), true);
   }
 
-  /** A categoria ainda existe nesta empresa e é do tipo do lançamento? */
+  private List<Categoria> ativas(Long empresaId) {
+    return categoriaRepository.findByEmpresaId(empresaId).stream()
+        .filter(Categoria::isAtivo)
+        .toList();
+  }
+
+  /** A categoria ainda existe nesta empresa, está ativa e é do tipo do lançamento? */
   @Transactional(readOnly = true)
   public boolean valida(Long empresaId, Long categoriaId, String tipo) {
     return categoriaRepository
         .findByIdAndEmpresaId(categoriaId, empresaId)
+        .filter(Categoria::isAtivo)
         .filter(c -> tipoDaCategoria(tipo).equals(c.getTipo()))
         .isPresent();
   }

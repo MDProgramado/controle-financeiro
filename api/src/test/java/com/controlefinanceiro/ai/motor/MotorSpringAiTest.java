@@ -206,7 +206,8 @@ class MotorSpringAiTest {
             () -> cliente,
             () -> modelos,
             new OpcoesOpenRouter(0.2, 2000, 0.0, 8000, "deny", true),
-            new FerramentasIa(financeiras),
+            new FerramentasIa(
+                financeiras, mock(com.controlefinanceiro.ai.tools.FerramentaContasAPagar.class)),
             new ConversorRespostaAssistente(
                 Validation.buildDefaultValidatorFactory().getValidator()),
             memoryStore,

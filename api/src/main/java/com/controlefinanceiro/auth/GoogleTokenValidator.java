@@ -18,13 +18,17 @@ import org.springframework.stereotype.Component;
  * Validação do ID token Google pela biblioteca oficial (D-01) — nenhum parse manual de JWT.
  *
  * <p>Audience é o {@code GOOGLE_CLIENT_ID} (valor público) e issuer é fixo em {@code
- * https://accounts.google.com}. A verificação cobre assinatura, expiração, audience e issuer antes
- * de qualquer leitura de claims; {@code email_verified=false} é recusado explicitamente.
+ * accounts.google.com} (com ou sem {@code https://}). A verificação cobre assinatura, expiração,
+ * audience e issuer antes de qualquer leitura de claims; {@code email_verified=false} é recusado
+ * explicitamente.
  */
 @Component
 public class GoogleTokenValidator {
 
-  private static final String ISSUER_GOOGLE = "https://accounts.google.com";
+  /** O Google documenta as duas formas do {@code iss}. */
+  private static final List<String> ISSUERS_GOOGLE =
+      List.of("https://accounts.google.com", "accounts.google.com");
+
   private static final Logger log = LoggerFactory.getLogger(GoogleTokenValidator.class);
 
   private final GoogleIdTokenVerifier verifier;
@@ -45,7 +49,7 @@ public class GoogleTokenValidator {
     this.verifier =
         new GoogleIdTokenVerifier.Builder(transport, GsonFactory.getDefaultInstance())
             .setAudience(List.of(clientId.trim()))
-            .setIssuer(ISSUER_GOOGLE)
+            .setIssuers(ISSUERS_GOOGLE)
             .build();
   }
 

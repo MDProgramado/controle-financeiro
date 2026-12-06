@@ -1,5 +1,6 @@
 package com.controlefinanceiro.whatsapp;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -9,11 +10,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -71,8 +71,13 @@ public class WhatsappEnvioService {
     this.phoneNumberId = phoneNumberId;
     this.templateCodigoPadrao = templateCodigo;
     this.configurado = !phoneNumberId.isBlank() && !accessToken.isBlank();
-    SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
-    fabrica.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
+    // HTTP/1.1 fixo, como antes: a troca do cliente não muda o protocolo com a Meta.
+    JdkClientHttpRequestFactory fabrica =
+        new JdkClientHttpRequestFactory(
+            HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofMillis(connectTimeoutMs))
+                .build());
     fabrica.setReadTimeout(Duration.ofMillis(readTimeoutMs));
     this.restClient =
         restClientBuilder
@@ -340,12 +345,5 @@ public class WhatsappEnvioService {
       return "***";
     }
     return numeroE164.substring(0, 4) + "****" + numeroE164.substring(numeroE164.length() - 4);
-  }
-
-  /** Limpa confirmações expiradas para um telefone (marca como EXPIRADA). */
-  @Transactional
-  public void expirarConfirmacoes(Long usuarioTelefoneId) {
-    // TODO: implementar limpeza via repositório quando necessário
-    LOG.info("Expiração de confirmações pendentes para telefone {}", usuarioTelefoneId);
   }
 }

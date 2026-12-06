@@ -64,7 +64,7 @@ public class ContaAPagarService {
 
     LocalDate data = dataPagamento == null ? relogio.hoje() : dataPagamento;
     LancamentoResponse lancamento =
-        lancamentoService.criar(
+        lancamentoService.criarPagamento(
             empresaId,
             usuarioId,
             new LancamentoRequest(

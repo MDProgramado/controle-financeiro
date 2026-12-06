@@ -102,6 +102,70 @@ class DashboardIntegrationTest {
   }
 
   @Test
+  void serieAgrupaPorMesEIgnoraOutroUsuario() throws Exception {
+    Long categoria = criarCategoriaViaApi(tokenAdmin, "Salario", "ENTRADA", false);
+    criarLancamentoViaApi(
+        tokenAdmin,
+        categoria,
+        "ENTRADA",
+        new BigDecimal("1000.10"),
+        LocalDate.of(2025, 12, 31),
+        "dezembro");
+    criarLancamentoViaApi(
+        tokenAdmin,
+        categoria,
+        "ENTRADA",
+        new BigDecimal("20.05"),
+        LocalDate.of(2025, 12, 1),
+        "dezembro");
+    criarLancamentoViaApi(
+        tokenAdmin,
+        categoria,
+        "ENTRADA",
+        new BigDecimal("999.00"),
+        LocalDate.of(2025, 11, 30),
+        "fora da série");
+    // Mesma empresa, outro usuário: não pode entrar na soma.
+    Long outro =
+        jdbc.queryForObject(
+            "INSERT INTO usuario(empresa_id, email, senha_hash, nome, role, ativo,"
+                + " email_verificado, token_version) SELECT empresa_id, 'outro-serie@teste.com',"
+                + " 'x', 'Outro', 'USER', true, true, 0 FROM usuario"
+                + " WHERE email = 'admin@controle.com' RETURNING id",
+            Long.class);
+    Long alheio =
+        criarLancamentoViaApi(
+            tokenAdmin,
+            categoria,
+            "ENTRADA",
+            new BigDecimal("500.00"),
+            LocalDate.of(2025, 12, 10),
+            "alheio");
+    jdbc.update("UPDATE lancamento SET usuario_id = ? WHERE id = ?", outro, alheio);
+
+    try {
+      HttpHeaders headers = new HttpHeaders();
+      headers.setBearerAuth(tokenAdmin);
+      ResponseEntity<String> response =
+          rest.exchange(
+              "/api/dashboard/serie?ano=2026&mes=1&meses=2",
+              HttpMethod.GET,
+              new HttpEntity<>(headers),
+              String.class);
+
+      assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+      assertThat(mapper.readTree(response.getBody()))
+          .isEqualTo(
+              mapper.readTree(
+                  "[{\"ano\":2025,\"mes\":12,\"totalEntradas\":\"1020.15\",\"totalSaidas\":\"0.00\"},"
+                      + "{\"ano\":2026,\"mes\":1,\"totalEntradas\":\"0.00\",\"totalSaidas\":\"0.00\"}]"));
+    } finally {
+      jdbc.update("DELETE FROM lancamento WHERE usuario_id = ?", outro);
+      jdbc.update("DELETE FROM usuario WHERE id = ?", outro);
+    }
+  }
+
+  @Test
   void mesSemLancamentosRetornaZeros() throws Exception {
     HttpHeaders headers = new HttpHeaders();
     headers.setBearerAuth(tokenAdmin);
