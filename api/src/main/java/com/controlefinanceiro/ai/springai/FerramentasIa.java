@@ -16,7 +16,6 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,12 +48,6 @@ public class FerramentasIa {
   private final FerramentasFinanceiras financeiras;
   private final FerramentaContasAPagar contasAPagar;
 
-  /** Sem a ferramenta de contas a pagar (testes das demais ferramentas). */
-  public FerramentasIa(FerramentasFinanceiras financeiras) {
-    this(financeiras, null);
-  }
-
-  @Autowired
   public FerramentasIa(FerramentasFinanceiras financeiras, FerramentaContasAPagar contasAPagar) {
     this.financeiras = financeiras;
     this.contasAPagar = contasAPagar;
@@ -216,9 +209,6 @@ public class FerramentasIa {
       @ToolParam(description = "Vencimento até (YYYY-MM-DD).", required = false)
           String vencimentoAte,
       ToolContext contexto) {
-    if (contasAPagar == null) {
-      throw new IllegalStateException("Ferramenta de contas a pagar indisponível");
-    }
     ObjectNode args = args();
     if (status != null) {
       args.put("status", status);

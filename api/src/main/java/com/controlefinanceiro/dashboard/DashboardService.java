@@ -4,10 +4,16 @@ import com.controlefinanceiro.common.UsuarioContext;
 import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.dashboard.dto.CategoryExpense;
 import com.controlefinanceiro.dashboard.dto.DashboardResponse;
+import com.controlefinanceiro.dashboard.dto.SerieMensal;
+import com.controlefinanceiro.dashboard.dto.TotalMensal;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
   private static final BigDecimal CEM = new BigDecimal("100");
+  private static final BigDecimal ZERO = new BigDecimal("0.00");
+  private static final int MAXIMO_MESES_SERIE = 24;
 
   private final DashboardRepository dashboardRepository;
 
@@ -69,6 +77,38 @@ public class DashboardService {
         calcularPercentual(totalSaidas, totalSaidasAnt),
         calcularPercentual(saldo, saldoAnt),
         categorias);
+  }
+
+  /** Totais de {@code meses} meses seguidos, do mais antigo até ano/mês; mês sem dados vem zero. */
+  @Transactional(readOnly = true)
+  public List<SerieMensal> obterSerie(
+      Long empresaId, Long usuarioId, Integer ano, Integer mes, Integer meses) {
+    validarAnoMes(ano, mes);
+    if (meses == null || meses < 1 || meses > MAXIMO_MESES_SERIE) {
+      throw new ValidacaoException("meses deve estar entre 1 e " + MAXIMO_MESES_SERIE);
+    }
+    YearMonth ultimo = YearMonth.of(ano, mes);
+    YearMonth primeiro = ultimo.minusMonths(meses - 1L);
+
+    Map<YearMonth, BigDecimal> entradas = new HashMap<>();
+    Map<YearMonth, BigDecimal> saidas = new HashMap<>();
+    for (TotalMensal total :
+        dashboardRepository.totaisPorMes(
+            empresaId, usuarioId, primeiro.atDay(1), ultimo.atEndOfMonth())) {
+      ("ENTRADA".equals(total.tipo()) ? entradas : saidas)
+          .put(YearMonth.of(total.ano(), total.mes()), total.total());
+    }
+
+    List<SerieMensal> serie = new ArrayList<>(meses);
+    for (YearMonth m = primeiro; !m.isAfter(ultimo); m = m.plusMonths(1)) {
+      serie.add(
+          new SerieMensal(
+              m.getYear(),
+              m.getMonthValue(),
+              entradas.getOrDefault(m, ZERO),
+              saidas.getOrDefault(m, ZERO)));
+    }
+    return serie;
   }
 
   private static void validarAnoMes(Integer ano, Integer mes) {

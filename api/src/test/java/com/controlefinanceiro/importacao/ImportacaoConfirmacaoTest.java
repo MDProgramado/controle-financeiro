@@ -3,6 +3,7 @@ package com.controlefinanceiro.importacao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -146,8 +147,17 @@ class ImportacaoConfirmacaoTest {
               }
               return f;
             });
-    when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(EMPRESA_ID, 7L))
-        .thenReturn(List.of());
+  }
+
+  /** Como o banco: só devolve a chave gravada se ela estiver entre as pedidas. */
+  private void chaveGravadaEmLancamento(String chave) {
+    when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(
+            eq(EMPRESA_ID), eq(7L), any()))
+        .thenAnswer(
+            inv ->
+                inv.<java.util.Collection<String>>getArgument(2).contains(chave)
+                    ? List.of(chave)
+                    : List.of());
   }
 
   /** Contador para ids de lançamento no stub de save. */
@@ -300,8 +310,7 @@ class ImportacaoConfirmacaoTest {
             "Alimentação",
             despesa.getDescricao(),
             despesa.getOcorrenciaDedupe());
-    when(lancamentoRepository.findChavesDedupeByEmpresaIdAndUsuarioId(EMPRESA_ID, 7L))
-        .thenReturn(List.of(chave));
+    chaveGravadaEmLancamento(chave);
 
     ImportacaoService.ResultadoConfirmacao resultado =
         service.confirmar(
@@ -312,6 +321,84 @@ class ImportacaoConfirmacaoTest {
     assertThat(resultado.duplicados()).isEqualTo(1);
     verify(lancamentoRepository, never()).save(any());
     assertThat(despesa.getStatus()).isEqualTo("DUPLICADO");
+  }
+
+  @Test
+  @DisplayName("chave legada gravada em lançamento antigo continua bloqueando duplicata")
+  void chaveLegadaContadaComoDuplicado() {
+    ImportacaoItem despesa = item(12L, "DESPESA_PAGA", "Alimentação", "45.00", "EXTRATO");
+    prepararDocumento(100L, List.of(despesa));
+    chaveGravadaEmLancamento(
+        Deduplicador.gerarChaveDedupeLegada(
+            "SAIDA", despesa.getData(), despesa.getValor(), "Alimentação"));
+
+    assertThat(confirmarSo(12L, null).duplicados()).isEqualTo(1);
+    verify(lancamentoRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("parcela: a mesma já gravada é duplicata, a seguinte não")
+  void chaveComParcela() {
+    ImportacaoItem segunda = item(12L, "DESPESA_PAGA", "Alimentação", "45.00", "CARTAO");
+    segunda.setParcelaAtual(2);
+    segunda.setParcelaTotal(10);
+    String base =
+        Deduplicador.gerarChaveDedupe(
+            "SAIDA",
+            segunda.getData(),
+            segunda.getValor(),
+            "Alimentação",
+            segunda.getDescricao(),
+            0);
+    prepararDocumento(100L, List.of(segunda));
+
+    chaveGravadaEmLancamento(Deduplicador.comParcela(base, 2, 10));
+    assertThat(confirmarSo(12L, null).duplicados()).isEqualTo(1);
+
+    segunda.setStatus("PENDENTE");
+    chaveGravadaEmLancamento(Deduplicador.comParcela(base, 1, 10));
+    assertThat(confirmarSo(12L, null).importados()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("a chave procurada usa a categoria escolhida na confirmação")
+  void chaveUsaCategoriaDoOverride() {
+    Categoria lazer = categoria(2L, "Lazer", "SAIDA");
+    when(categoriaRepository.findByEmpresaId(EMPRESA_ID)).thenReturn(List.of(saida, lazer));
+    ImportacaoItem despesa = item(12L, "DESPESA_PAGA", "Alimentação", "45.00", "EXTRATO");
+    prepararDocumento(100L, List.of(despesa));
+    chaveGravadaEmLancamento(
+        Deduplicador.gerarChaveDedupe(
+            "SAIDA", despesa.getData(), despesa.getValor(), "Lazer", despesa.getDescricao(), 0));
+
+    assertThat(confirmarSo(12L, 2L).duplicados()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("confirmação carrega as categorias uma vez, não por item")
+  void categoriasCarregadasUmaVez() {
+    ImportacaoItem a = item(11L, "RECEITA", "Salário", "1000.00", "EXTRATO");
+    ImportacaoItem b = item(12L, "DESPESA_PAGA", "Alimentação", "45.00", "EXTRATO");
+    ImportacaoItem c = item(13L, "DESPESA_PAGA", "Alimentação", "46.00", "EXTRATO");
+    prepararDocumento(100L, List.of(a, b, c));
+
+    service.confirmar(
+        100L,
+        new ConfirmarRequest(
+            List.of(
+                new ConfirmarRequest.ConfirmarItem(11L, true, null),
+                new ConfirmarRequest.ConfirmarItem(12L, true, null),
+                new ConfirmarRequest.ConfirmarItem(13L, true, null))));
+
+    verify(categoriaRepository).findByEmpresaId(EMPRESA_ID);
+    org.mockito.Mockito.verifyNoMoreInteractions(categoriaRepository);
+  }
+
+  private ImportacaoService.ResultadoConfirmacao confirmarSo(Long itemId, Long categoriaId) {
+    return service.confirmar(
+        100L,
+        new ConfirmarRequest(
+            List.of(new ConfirmarRequest.ConfirmarItem(itemId, true, categoriaId))));
   }
 
   @Test

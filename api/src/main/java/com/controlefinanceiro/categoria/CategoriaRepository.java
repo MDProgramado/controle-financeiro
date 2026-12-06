@@ -32,17 +32,23 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
       @Param("id") Long id, @Param("empresaId") Long empresaId);
 
   /**
-   * Verifica se já existe categoria com mesmo nome, tipo e empresa (unicidade por empresa_id + nome
-   * + tipo).
+   * Verifica se já existe outra categoria com mesmo nome (sem diferenciar maiúsculas), tipo e
+   * empresa.
    *
    * @param empresaId tenant do token (via TenantContext, nunca do body)
    * @param nome nome da categoria
    * @param tipo tipo da categoria (ENTRADA | SAIDA)
+   * @param ignorarId categoria em edição, que não conta como duplicata; nulo ao criar
    */
   @Query(
-      "select count(c) > 0 from Categoria c where c.empresa.id = :empresaId and c.nome = :nome and c.tipo = :tipo")
-  boolean existsByEmpresaIdAndNomeAndTipo(
-      @Param("empresaId") Long empresaId, @Param("nome") String nome, @Param("tipo") String tipo);
+      "select count(c) > 0 from Categoria c where c.empresa.id = :empresaId"
+          + " and lower(c.nome) = lower(:nome) and c.tipo = :tipo"
+          + " and (:ignorarId is null or c.id <> :ignorarId)")
+  boolean existeComNomeETipo(
+      @Param("empresaId") Long empresaId,
+      @Param("nome") String nome,
+      @Param("tipo") String tipo,
+      @Param("ignorarId") Long ignorarId);
 
   /** Existe lançamento desta categoria no tenant — impede trocar o tipo da categoria (CAT-04). */
   @Query(

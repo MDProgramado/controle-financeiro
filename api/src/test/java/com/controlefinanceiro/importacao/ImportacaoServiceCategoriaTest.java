@@ -86,7 +86,6 @@ class ImportacaoServiceCategoriaTest {
               }
               return i;
             });
-    when(lancamentos.findChavesDedupeByEmpresaIdAndUsuarioId(EMPRESA_ID, 7L)).thenReturn(List.of());
 
     try {
       when(extrator.extrair(any())).thenReturn("extrato pix mercado");

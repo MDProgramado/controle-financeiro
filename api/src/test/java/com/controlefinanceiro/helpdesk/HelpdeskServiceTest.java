@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.controlefinanceiro.common.OperacaoConflitanteException;
 import com.controlefinanceiro.common.TicketNaoEncontradoException;
 import com.controlefinanceiro.common.TicketStatusInvalidoException;
 import com.controlefinanceiro.common.UsuarioAuth;
@@ -187,6 +188,25 @@ class HelpdeskServiceTest {
         service.responderComoAdmin(7L, new TicketMensagemRequest("Resposta admin"));
 
     assertThat(msg.origem()).isEqualTo(OrigemMensagem.ADMIN);
+  }
+
+  @Test
+  @DisplayName("chamado FECHADO não aceita resposta do usuário nem do admin")
+  void ticketFechadoNaoAceitaResposta() {
+    HelpdeskTicket t = ticket(3L, USUARIO_ID);
+    t.setStatus(TicketStatus.FECHADO);
+    when(ticketRepository.findByIdAndEmpresaIdAndUsuarioId(3L, EMPRESA_ID, USUARIO_ID))
+        .thenReturn(Optional.of(t));
+    when(ticketRepository.findByIdAndEmpresaId(3L, EMPRESA_ID)).thenReturn(Optional.of(t));
+
+    assertThatThrownBy(() -> service.responderComoUsuario(3L, new TicketMensagemRequest("oi")))
+        .isInstanceOf(OperacaoConflitanteException.class)
+        .hasMessageContaining("fechado");
+    autenticar("ADMIN", 99L);
+    assertThatThrownBy(() -> service.responderComoAdmin(3L, new TicketMensagemRequest("oi")))
+        .isInstanceOf(OperacaoConflitanteException.class);
+
+    org.mockito.Mockito.verifyNoInteractions(mensagemRepository);
   }
 
   @Test

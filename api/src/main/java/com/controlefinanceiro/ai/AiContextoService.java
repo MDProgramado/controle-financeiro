@@ -11,7 +11,6 @@ import java.time.LocalDate;
 import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,12 +44,6 @@ public class AiContextoService {
   private final ContaAPagarRepository contaAPagarRepository;
   private final Relogio relogio;
 
-  /** Sem contas a pagar no contexto (testes que só olham lançamentos). */
-  public AiContextoService(DashboardRepository dashboardRepository) {
-    this(dashboardRepository, null, new Relogio());
-  }
-
-  @Autowired
   public AiContextoService(
       DashboardRepository dashboardRepository,
       ContaAPagarRepository contaAPagarRepository,
@@ -122,7 +115,7 @@ public class AiContextoService {
 
   /** Só os dois agregados das contas em aberto; detalhes pela ferramenta listar_contas_a_pagar. */
   private void contasAPagar(StringBuilder sb, Long empresaId, Long usuarioId, LocalDate hoje) {
-    if (contaAPagarRepository == null || usuarioId == null) {
+    if (usuarioId == null) {
       return;
     }
     BigDecimal vencido =

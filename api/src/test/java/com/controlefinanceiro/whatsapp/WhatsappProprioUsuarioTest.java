@@ -71,7 +71,8 @@ class WhatsappProprioUsuarioTest {
             telefoneRepository,
             lancamentoService,
             categoriaDaProposta,
-            new com.controlefinanceiro.common.Relogio());
+            new com.controlefinanceiro.common.Relogio(),
+            mock(com.controlefinanceiro.conta.ContaAPagarCadastroService.class));
     service =
         new WhatsappWebhookService(
             telefoneRepository,

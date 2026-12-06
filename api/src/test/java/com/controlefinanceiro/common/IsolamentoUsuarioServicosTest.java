@@ -182,8 +182,14 @@ class IsolamentoUsuarioServicosTest {
     when(dashboard.breakdownSaida(eq(EMPRESA), eq(USUARIO), any(), any())).thenReturn(List.of());
     when(dashboard.breakdownEntrada(eq(EMPRESA), eq(USUARIO), any(), any())).thenReturn(List.of());
 
-    new AiContextoService(dashboard).montarContexto(EMPRESA);
+    com.controlefinanceiro.conta.ContaAPagarRepository contas =
+        mock(com.controlefinanceiro.conta.ContaAPagarRepository.class);
 
+    new AiContextoService(dashboard, contas, new Relogio()).montarContexto(EMPRESA);
+
+    verify(contas).somaEmAbertoAte(eq(EMPRESA), eq(USUARIO), any());
+    verify(contas).somaEmAbertoEntre(eq(EMPRESA), eq(USUARIO), any(), any());
+    org.mockito.Mockito.verifyNoMoreInteractions(contas);
     verify(dashboard, times(2)).totalEntradas(eq(EMPRESA), eq(USUARIO), any(), any());
     verify(dashboard, times(2)).totalSaidas(eq(EMPRESA), eq(USUARIO), any(), any());
     // Categorias do mês atual e do anterior: as duas consultas com a empresa e o usuário do token.

@@ -91,7 +91,7 @@ public class FaturaCartaoService {
           contas.stream().map(ContaAPagar::getValor).reduce(BigDecimal.ZERO, BigDecimal::add);
       Long lancamentoId =
           lancamentoService
-              .criar(
+              .criarPagamento(
                   empresaId,
                   usuarioId,
                   new LancamentoRequest(
