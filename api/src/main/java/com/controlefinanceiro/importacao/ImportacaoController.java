@@ -2,6 +2,7 @@ package com.controlefinanceiro.importacao;
 
 import com.controlefinanceiro.common.TenantContext;
 import com.controlefinanceiro.common.UsuarioContext;
+import com.controlefinanceiro.common.ValidacaoException;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -55,7 +56,7 @@ public class ImportacaoController {
       @RequestParam(defaultValue = "0") int pagina,
       @RequestParam(defaultValue = "20") int tamanho) {
     if (pagina < 0) {
-      throw new IllegalArgumentException("pagina deve ser maior ou igual a zero");
+      throw new ValidacaoException("pagina deve ser maior ou igual a zero");
     }
     Page<ImportacaoService.DocumentoResumo> historico =
         importacaoService.listar(

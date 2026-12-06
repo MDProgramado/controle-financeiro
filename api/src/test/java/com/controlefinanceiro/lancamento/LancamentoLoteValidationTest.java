@@ -24,6 +24,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 class LancamentoLoteValidationTest {
 
+  private LancamentoRepository lancamentos;
   private LancamentoService service;
   private Validator validator;
 
@@ -33,7 +34,7 @@ class LancamentoLoteValidationTest {
     fabrica.afterPropertiesSet();
     validator = fabrica;
 
-    LancamentoRepository lancamentos = mock(LancamentoRepository.class);
+    lancamentos = mock(LancamentoRepository.class);
     CategoriaRepository categorias = mock(CategoriaRepository.class);
     UsuarioRepository usuarios = mock(UsuarioRepository.class);
     EntityManager entityManager = mock(EntityManager.class);
@@ -104,6 +105,83 @@ class LancamentoLoteValidationTest {
             LinhaInvalidaException.class, () -> service.processarLote(1L, 7L, lote));
     assertThat(erro.getIndiceLinha()).isEqualTo(0);
     assertThat(erro).hasMessageContaining("data é obrigatória");
+  }
+
+  @Test
+  @DisplayName("categoria incompatível com o tipo continua explicando o motivo na linha")
+  void categoriaIncompativelComIndice() {
+    LinhaInvalidaException erro =
+        org.assertj.core.api.Assertions.catchThrowableOfType(
+            LinhaInvalidaException.class,
+            () ->
+                service.processarLote(
+                    1L,
+                    7L,
+                    new LancamentoLoteRequest(
+                        List.of(
+                            linha(
+                                new BigDecimal("10.00"), "ENTRADA", LocalDate.of(2026, 11, 1))))));
+    assertThat(erro.getIndiceLinha()).isZero();
+    assertThat(erro).hasMessageContaining("incompatível");
+  }
+
+  @Test
+  @DisplayName("erro do banco na linha vira mensagem genérica, com o índice")
+  void erroInternoNaLinhaNaoVaza() {
+    when(lancamentos.save(any(Lancamento.class)))
+        .thenThrow(
+            new org.springframework.dao.DataIntegrityViolationException(
+                "duplicate key Key (email)=(joao@exemplo.com)"));
+
+    LinhaInvalidaException erro =
+        org.assertj.core.api.Assertions.catchThrowableOfType(
+            LinhaInvalidaException.class,
+            () ->
+                service.processarLote(
+                    1L,
+                    7L,
+                    new LancamentoLoteRequest(
+                        List.of(
+                            linha(new BigDecimal("10.00"), "SAIDA", LocalDate.of(2026, 11, 1))))));
+    assertThat(erro.getIndiceLinha()).isZero();
+    assertThat(erro.getMessage()).isEqualTo("Linha 0 inválida: não foi possível gravar esta linha");
+  }
+
+  @Test
+  @DisplayName("descrição acima de 200, lote acima de 500 e e-mail de convite acima de 160 falham")
+  void limitesDeTamanho() {
+    LocalDate data = LocalDate.of(2026, 11, 1);
+    BigDecimal valor = new BigDecimal("10.00");
+    assertThat(validator.validate(new LancamentoRequest(9L, "SAIDA", valor, data, "a".repeat(200))))
+        .isEmpty();
+    assertThat(validator.validate(new LancamentoRequest(9L, "SAIDA", valor, data, "a".repeat(201))))
+        .hasSize(1);
+    assertThat(
+            validator.validate(
+                new LancamentoLoteRequest(
+                    List.of(
+                        new LancamentoLoteRequest.LancamentoLinha(
+                            9L, "SAIDA", valor, data, "a".repeat(201))))))
+        .hasSize(1);
+    LancamentoLoteRequest.LancamentoLinha ok = linha(valor, "SAIDA", data);
+    assertThat(
+            validator.validate(new LancamentoLoteRequest(java.util.Collections.nCopies(500, ok))))
+        .isEmpty();
+    assertThat(
+            validator.validate(new LancamentoLoteRequest(java.util.Collections.nCopies(501, ok))))
+        .extracting(v -> v.getMessage())
+        .containsExactly("Limite de 500 linhas excedido para lote de lançamentos");
+
+    String dominio = "@" + (("b".repeat(50) + ".").repeat(3)) + "com";
+    String email = "a" + dominio; // 158 caracteres
+    assertThat(
+            validator.validate(
+                new com.controlefinanceiro.usuario.ConviteRequest("aa" + email, "USER")))
+        .isEmpty();
+    assertThat(
+            validator.validate(
+                new com.controlefinanceiro.usuario.ConviteRequest("aaa" + email, "USER")))
+        .hasSize(1);
   }
 
   private static LancamentoLoteRequest.LancamentoLinha linha(

@@ -1,6 +1,7 @@
 package com.controlefinanceiro.dashboard;
 
 import com.controlefinanceiro.common.UsuarioContext;
+import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.dashboard.dto.CategoryExpense;
 import com.controlefinanceiro.dashboard.dto.DashboardResponse;
 import java.math.BigDecimal;
@@ -72,10 +73,10 @@ public class DashboardService {
 
   private static void validarAnoMes(Integer ano, Integer mes) {
     if (ano == null || ano < 1900 || ano > 2100) {
-      throw new IllegalArgumentException("ano deve estar entre 1900 e 2100");
+      throw new ValidacaoException("ano deve estar entre 1900 e 2100");
     }
     if (mes == null || mes < 1 || mes > 12) {
-      throw new IllegalArgumentException("mês deve estar entre 1 e 12");
+      throw new ValidacaoException("mês deve estar entre 1 e 12");
     }
   }
 

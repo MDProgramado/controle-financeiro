@@ -9,6 +9,7 @@ import com.controlefinanceiro.common.LinhaInvalidaException;
 import com.controlefinanceiro.common.LoteDemasiadoGrandeException;
 import com.controlefinanceiro.common.MonetarioException;
 import com.controlefinanceiro.common.NaoAutorizadoException;
+import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.empresa.Empresa;
 import com.controlefinanceiro.usuario.Usuario;
 import com.controlefinanceiro.usuario.UsuarioRepository;
@@ -129,6 +130,7 @@ public class LancamentoService {
       Long categoriaId,
       int pagina,
       int tamanho) {
+    validarConsulta(ano, mes, pagina, tamanho);
     Page<Lancamento> page =
         lancamentoRepository.findByEmpresaIdAndUsuarioIdAndFiltros(
             empresaId,
@@ -140,6 +142,22 @@ public class LancamentoService {
             PageRequest.of(pagina, tamanho));
     return new LancamentoPage(
         page.getContent().stream().map(LancamentoResponse::new).toList(), page.getTotalElements());
+  }
+
+  private static void validarConsulta(Integer ano, Integer mes, int pagina, int tamanho) {
+    if (ano != null && (ano < 1900 || ano > 2100)) {
+      throw new ValidacaoException("ano deve estar entre 1900 e 2100");
+    }
+    if (mes != null && (mes < 1 || mes > 12)) {
+      throw new ValidacaoException("mês deve estar entre 1 e 12");
+    }
+    if (tamanho < 1) {
+      throw new ValidacaoException("size deve ser maior que zero");
+    }
+    // O deslocamento vira int no Hibernate: acima disso a consulta falha com erro interno.
+    if (pagina < 0 || (long) pagina * tamanho > Integer.MAX_VALUE) {
+      throw new ValidacaoException("page fora do intervalo permitido");
+    }
   }
 
   private static LocalDate dataInicio(Integer ano, Integer mes) {
@@ -173,7 +191,7 @@ public class LancamentoService {
       try {
         criados.add(criar(empresaId, usuarioId, linhas.get(i).toRequest()));
       } catch (RuntimeException ex) {
-        throw new LinhaInvalidaException(i, ex.getMessage());
+        throw LinhaInvalidaException.de(i, ex);
       }
     }
     return criados;
@@ -235,10 +253,10 @@ public class LancamentoService {
       throw new MonetarioException("valor é obrigatório");
     }
     if (request.tipo() == null) {
-      throw new IllegalArgumentException("tipo é obrigatório");
+      throw new ValidacaoException("tipo é obrigatório");
     }
     if (request.data() == null) {
-      throw new IllegalArgumentException("data é obrigatória");
+      throw new ValidacaoException("data é obrigatória");
     }
     validarValor(request.valor());
   }

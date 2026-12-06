@@ -517,6 +517,23 @@ class ImportacaoServiceTest {
     verify(limiteImportacao).liberar(7L, 1);
   }
 
+  @Test
+  @DisplayName("nome de arquivo acima de 255 é truncado sem partir um par surrogate")
+  void nomeDeArquivoLongoETruncado() throws IOException {
+    when(pdfTextoExtractor.extrair(any())).thenThrow(new SemTextoExtraivelException("sem texto"));
+
+    service.analisar(
+        new MultipartFile[] {
+          pdfValido("a".repeat(300) + ".pdf"), pdfValido("a".repeat(254) + "😀.pdf")
+        });
+
+    ArgumentCaptor<ImportacaoDocumento> captor = ArgumentCaptor.forClass(ImportacaoDocumento.class);
+    verify(documentoRepository, times(2)).save(captor.capture());
+    assertThat(captor.getAllValues())
+        .extracting(ImportacaoDocumento::getNomeArquivo)
+        .containsExactly("a".repeat(255), "a".repeat(254));
+  }
+
   /* ============================ IA indisponível ============================ */
 
   @Test

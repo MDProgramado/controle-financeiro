@@ -6,6 +6,7 @@ import com.controlefinanceiro.common.CodigoVerificacaoInvalidoException;
 import com.controlefinanceiro.common.NaoAutorizadoException;
 import com.controlefinanceiro.common.TelefoneJaVinculadoException;
 import com.controlefinanceiro.common.TelefoneNaoPertenceAoUsuarioException;
+import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.usuario.Usuario;
 import com.controlefinanceiro.usuario.UsuarioRepository;
 import com.controlefinanceiro.whatsapp.dto.TelefoneResponse;
@@ -93,7 +94,7 @@ public class UsuarioTelefoneService {
     Usuario usuario =
         usuarioRepository
             .findById(Objects.requireNonNull(usuarioId, "usuarioId"))
-            .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado"));
+            .orElseThrow(() -> new ValidacaoException("Usuário não encontrado"));
     if (!usuario.getEmpresa().getId().equals(empresaId)) {
       throw new AcessoNegadoException("Usuário não pertence a esta empresa");
     }

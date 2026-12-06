@@ -1,5 +1,6 @@
 package com.controlefinanceiro.helpdesk;
 
+import com.controlefinanceiro.common.ValidacaoException;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -52,7 +53,7 @@ public class HelpdeskTicketController {
 
   private PageRequest pagina(int page, int size) {
     if (page < 0 || size < 1) {
-      throw new IllegalArgumentException("page e size devem ser positivos");
+      throw new ValidacaoException("page e size devem ser positivos");
     }
     Sort ordem = Sort.by(Sort.Direction.DESC, "criadoEm").and(Sort.by(Sort.Direction.DESC, "id"));
     return PageRequest.of(page, Math.min(size, TAMANHO_MAXIMO), ordem);

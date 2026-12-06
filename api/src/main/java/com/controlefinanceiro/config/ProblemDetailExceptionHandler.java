@@ -26,10 +26,18 @@ import com.controlefinanceiro.common.TicketNaoEncontradoException;
 import com.controlefinanceiro.common.TicketStatusInvalidoException;
 import com.controlefinanceiro.common.UltimoAdminAtivoException;
 import com.controlefinanceiro.common.UsuarioNaoEncontradoException;
+import com.controlefinanceiro.common.ValidacaoException;
 import com.controlefinanceiro.importacao.ArquivoInvalidoException;
 import com.controlefinanceiro.importacao.ImportacaoEstadoInvalidoException;
 import com.controlefinanceiro.importacao.ImportacaoNaoEncontradaException;
+import java.sql.SQLException;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -49,6 +57,8 @@ public class ProblemDetailExceptionHandler {
 
   private static final org.slf4j.Logger LOG =
       org.slf4j.LoggerFactory.getLogger(ProblemDetailExceptionHandler.class);
+
+  private static final Pattern CAMPO_DE_LINHA = Pattern.compile("linhas\\[(\\d{1,9})\\]");
 
   /** D-05/T-2-01: 401 com a mensagem genérica única — nunca dizer qual campo falhou. */
   @ExceptionHandler(CredenciaisInvalidasException.class)
@@ -164,7 +174,15 @@ public class ProblemDetailExceptionHandler {
         ex.getBindingResult().getFieldErrors().stream()
             .map(erro -> erro.getField() + ": " + erro.getDefaultMessage())
             .collect(Collectors.joining("; "));
-    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, campos);
+    ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, campos);
+    // LOT-02: erro de campo em lote também informa o índice da primeira linha inválida.
+    ex.getBindingResult().getFieldErrors().stream()
+        .map(erro -> CAMPO_DE_LINHA.matcher(erro.getField()))
+        .filter(Matcher::lookingAt)
+        .map(campo -> Integer.valueOf(campo.group(1)))
+        .min(Integer::compare)
+        .ifPresent(indice -> problemDetail.setProperty("indiceLinha", indice));
+    return problemDetail;
   }
 
   /**
@@ -202,6 +220,10 @@ public class ProblemDetailExceptionHandler {
   /** Linha inválida em lote de lançamentos → 400 ProblemDetail com o índice da linha (LOT-02). */
   @ExceptionHandler(LinhaInvalidaException.class)
   public ProblemDetail linhaInvalida(LinhaInvalidaException ex) {
+    if (ex.getCause() != null) {
+      // Não é validação: o usuário recebe o texto genérico e a causa fica só no log.
+      logErro("Falha interna em linha de lote", ex.getCause());
+    }
     ProblemDetail problemDetail =
         ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     problemDetail.setProperty("indiceLinha", ex.getIndiceLinha());
@@ -322,10 +344,64 @@ public class ProblemDetailExceptionHandler {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
   }
 
-  /** Exceção de argumento inválido (cadastro/verificação WhatsApp) → 400 ProblemDetail. */
+  /** Validação de domínio → 400 com a mensagem escrita para o usuário. */
+  @ExceptionHandler(ValidacaoException.class)
+  public ProblemDetail validacao(ValidacaoException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+  }
+
+  /** Argumento inválido vindo de biblioteca (Spring, JDK) → 400 sem a mensagem interna. */
   @ExceptionHandler(IllegalArgumentException.class)
   public ProblemDetail argumentoInvalido(IllegalArgumentException ex) {
-    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    // Sem a mensagem: ela pode trazer o valor que o usuário enviou.
+    LOG.warn(
+        "Argumento inválido: {} em {}",
+        ex.getClass().getSimpleName(),
+        ex.getStackTrace().length == 0 ? "?" : ex.getStackTrace()[0]);
+    return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Requisição inválida");
+  }
+
+  /**
+   * Violação de constraint no banco → 409. Loga só o nome do constraint: a mensagem do Postgres
+   * traz os valores da linha (ex.: o e-mail em "Key (email)=(...)").
+   */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ProblemDetail violacaoDeIntegridade(DataIntegrityViolationException ex) {
+    LOG.warn("Violação de integridade no banco: constraint={}", constraint(ex));
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT,
+        "Não foi possível salvar: os dados conflitam com um registro existente.");
+  }
+
+  /** Loga com a pilha; se houver erro de banco na cadeia, sem as mensagens (dado pessoal). */
+  private static void logErro(String contexto, Throwable ex) {
+    if (!temErroDeBanco(ex)) {
+      LOG.error(contexto, ex);
+      return;
+    }
+    String tipos =
+        cadeia(ex).map(t -> t.getClass().getSimpleName()).collect(Collectors.joining(" <- "));
+    Throwable soPilha = new Throwable(tipos);
+    soPilha.setStackTrace(ex.getStackTrace());
+    LOG.error("{}: erro de banco, constraint={}", contexto, constraint(ex), soPilha);
+  }
+
+  private static boolean temErroDeBanco(Throwable ex) {
+    return cadeia(ex)
+        .anyMatch(t -> t instanceof SQLException || t instanceof DataIntegrityViolationException);
+  }
+
+  private static String constraint(Throwable ex) {
+    return cadeia(ex)
+        .filter(ConstraintViolationException.class::isInstance)
+        .map(t -> ((ConstraintViolationException) t).getConstraintName())
+        .filter(Objects::nonNull)
+        .findFirst()
+        .orElse("desconhecido");
+  }
+
+  private static Stream<Throwable> cadeia(Throwable ex) {
+    return Stream.iterate(ex, Objects::nonNull, Throwable::getCause).limit(20);
   }
 
   /** Estado ilegal de configuração da IA → 503 sem vazar detalhe interno. */
@@ -336,7 +412,7 @@ public class ProblemDetailExceptionHandler {
       return ProblemDetail.forStatusAndDetail(
           HttpStatus.SERVICE_UNAVAILABLE, "Serviço de IA não configurado. Contate o suporte.");
     }
-    LOG.error("Estado ilegal inesperado", ex);
+    logErro("Estado ilegal inesperado", ex);
     return ProblemDetail.forStatusAndDetail(
         HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno. Tente novamente em instantes.");
   }
@@ -360,7 +436,7 @@ public class ProblemDetailExceptionHandler {
     if (ex instanceof org.springframework.web.ErrorResponse er) {
       return er.getBody();
     }
-    LOG.error("Erro interno não tratado", ex);
+    logErro("Erro interno não tratado", ex);
     return ProblemDetail.forStatusAndDetail(
         HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno. Tente novamente em instantes.");
   }
