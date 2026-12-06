@@ -56,7 +56,8 @@ export type PropostaLancamento = {
   descricao?: string;
 };
 
-export type ConfirmarLancamentoRequest = PropostaLancamento;
+/** Proposta confirmada: o valor já vai como decimal em texto ("1234.56"). */
+export type ConfirmarLancamentoRequest = Omit<PropostaLancamento, "valor"> & { valor: string };
 
 /** Conta a pagar proposta pela IA (nunca gravada sem o usuário confirmar). */
 export type PropostaContaAPagar = {

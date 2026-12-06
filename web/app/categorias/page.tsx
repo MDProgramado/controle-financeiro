@@ -32,8 +32,12 @@ export default async function CategoriasPage() {
     redirect("/login?expirada=1");
   }
 
-  const categoriasResp = await getCategorias();
-  const categorias: CategoriaData[] = categoriasResp ?? [];
+  // null é só sessão inválida; API fora do ar lança e cai no error.tsx.
+  const categorias: CategoriaData[] | null = await getCategorias();
+  if (!categorias) {
+    redirect("/login?expirada=1");
+  }
+  // Aqui null é o 403 normal de quem não é ADMIN: não desloga.
   const gruposResp = await getGrupos503020();
   const grupos: CategoriaGrupo503020Data[] = gruposResp ?? [];
 

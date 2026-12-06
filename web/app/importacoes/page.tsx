@@ -40,8 +40,12 @@ export default async function ImportacoesPage() {
     getCategorias(),
     getImportacoes(0, 20),
   ]);
+  // null é só sessão inválida (expirou entre as chamadas); API fora do ar lança e cai no error.tsx.
+  if (!categorias || !historico) {
+    redirect("/login?expirada=1");
+  }
 
-  const categoriasOptions: CategoriaOption[] = (categorias ?? []).map((c) => ({
+  const categoriasOptions: CategoriaOption[] = categorias.map((c) => ({
     id: c.id,
     nome: c.nome,
     tipo: c.tipo,

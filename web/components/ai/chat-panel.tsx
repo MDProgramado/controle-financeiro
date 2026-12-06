@@ -31,6 +31,8 @@ import {
   type PropostaEditavel,
   type PropostasPorMensagem,
 } from "@/lib/chat"
+import { formatarBRL } from "@/lib/format"
+import { centavosDeString } from "@/lib/money"
 import { useCategorias } from "./use-categorias"
 import { Markdown } from "./markdown"
 import { CartaoContasPropostas } from "./cartao-contas-propostas"
@@ -271,7 +273,7 @@ export function ChatPanel({
       await confirmarLancamentos(
         alvos.map((p, indice) => ({
           tipo: p.tipo,
-          valor: valores[indice] as number,
+          valor: valores[indice] as string,
           data: p.data,
           categoriaId: p.categoriaId as string,
           categoriaSugerida: p.categoriaSugerida,
@@ -602,7 +604,7 @@ export function ChatPanel({
                 >
                   <span className="text-muted-foreground">
                     {estado.tipo === "ENTRADA" ? "+" : "-"}{" "}
-                    {formatarMoeda(valorPropostaParaApi(estado.valor) ?? 0)} ·{" "}
+                    {formatarBRL(centavosDeString(estado.valor) ?? BigInt(0))} ·{" "}
                     {estado.data} · {nomeCategoria} — registrado
                   </span>
                 </div>
@@ -611,9 +613,9 @@ export function ChatPanel({
 
             const ehEntrada = estado.tipo === "ENTRADA"
             const corValor = ehEntrada ? "text-positive" : "text-destructive"
-            const valorNumerico = valorPropostaParaApi(estado.valor) ?? 0
+            const centavos = centavosDeString(estado.valor)
             const podeConfirmar =
-              valorNumerico > 0 && estado.categoriaId !== null
+              centavos !== null && estado.categoriaId !== null
 
             return (
               <div
@@ -622,7 +624,7 @@ export function ChatPanel({
               >
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span className={`text-lg font-bold ${corValor}`}>
-                    {ehEntrada ? "+" : "-"} {formatarMoeda(valorNumerico || 0)}
+                    {ehEntrada ? "+" : "-"} {formatarBRL(centavos ?? BigInt(0))}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {estado.data}

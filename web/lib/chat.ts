@@ -1,5 +1,5 @@
 import type { ChatMessage, PropostaLancamento } from "./ai/types";
-import { centavosDeString } from "./money";
+import { normalizarValorParaApi } from "./money";
 
 export type PropostaEditavel = Omit<PropostaLancamento, "valor"> & {
   id: string;
@@ -65,9 +65,9 @@ export function marcarPropostasConfirmadas(
   };
 }
 
-export function valorPropostaParaApi(valor: string): number | null {
-  const centavos = centavosDeString(valor);
-  return centavos === null ? null : Number(centavos) / 100;
+/** Decimal exato em texto ("1234.56"): dinheiro não passa por ponto flutuante. */
+export function valorPropostaParaApi(valor: string): string | null {
+  return normalizarValorParaApi(valor);
 }
 
 export function propostasInvalidas(propostas: PropostaEditavel[]): PropostaEditavel[] {

@@ -1,7 +1,8 @@
-import { redirect, unstable_rethrow } from "next/navigation";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Plus, ArrowUpRight, Sparkles, ShieldCheck, AlertTriangle } from "lucide-react";
-import { getMe, getDashboard } from "@/lib/api";
+import { getMe, getDashboard, getSerieDashboard } from "@/lib/api";
+import { carregarSerieMensal } from "@/lib/serie-mensal";
 import { centavosAssinadosDeString, type ValorMonetario } from "@/lib/money";
 import { progressoPercentual } from "@/lib/format";
 import { mesOuAtual } from "@/lib/datas";
@@ -50,40 +51,28 @@ export default async function Home({ searchParams }: PageProps) {
   const ano = parseInt(anoStr, 10);
   const mes = parseInt(mesStr, 10);
 
-  const dados = await getDashboard(ano, mes);
+  // Últimos 6 meses (terminando no mês selecionado); a série nunca derruba a página.
+  const [dados, serie] = await Promise.all([
+    getDashboard(ano, mes),
+    carregarSerieMensal(ano, mes, MESES, () => getSerieDashboard(ano, mes, MESES), getDashboard),
+  ]);
 
   if (!dados) {
     redirect("/login?expirada=1");
   }
 
-  // Últimos 6 meses (terminando no mês selecionado)
-  const referencias = Array.from({ length: MESES }, (_, i) => {
-    const d = new Date(ano, mes - 1 - i, 1);
-    return { ano: d.getFullYear(), mes: d.getMonth() + 1, d };
-  });
-
-  // Meses anteriores são complemento do gráfico: se um falhar, aparece zerado (não derruba a página).
-  const dashboards = await Promise.all(
-    referencias.map((r, i) =>
-      i === 0
-        ? Promise.resolve(dados)
-        : getDashboard(r.ano, r.mes).catch((erro) => {
-            unstable_rethrow(erro);
-            return null;
-          }),
-    ),
-  );
-
-  const comparacao: MonthlyData[] = referencias
-    .map((r, i) => ({
-      mes: r.d
+  const comparacao: MonthlyData[] = serie.map((item) => {
+    // O mês selecionado usa os mesmos números dos KPIs.
+    const totais = item.ano === ano && item.mes === mes ? dados : item;
+    return {
+      mes: new Date(item.ano, item.mes - 1, 1)
         .toLocaleString("pt-BR", { month: "short" })
         .replace(".", "")
         .toUpperCase(),
-      entradas: centavos(dashboards[i]?.totalEntradas),
-      saidas: centavos(dashboards[i]?.totalSaidas),
-    }))
-    .reverse();
+      entradas: centavos(totais.totalEntradas),
+      saidas: centavos(totais.totalSaidas),
+    };
+  });
 
   const totalEntradas = centavos(dados.totalEntradas);
   const totalSaidas = centavos(dados.totalSaidas);

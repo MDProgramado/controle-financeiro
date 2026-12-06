@@ -1,10 +1,7 @@
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowLeft, Layers } from "lucide-react";
-import { getMe, getLancamentos, type LancamentoData } from "@/lib/api";
-import { urlApiServidor } from "@/lib/api-url";
-import { API_TIMEOUT_MS } from "@/lib/bff-helpers";
+import { getMe, getCategorias, getLancamentos, type LancamentoData } from "@/lib/api";
 import { mesOuAtual } from "@/lib/datas";
 import {
   actionCriarLancamento,
@@ -51,11 +48,15 @@ export default async function LancamentosPage({
 
   const [lancamentosResp, categorias] = await Promise.all([
     getLancamentos(ano, mes),
-    fetchCategorias(),
+    getCategorias(),
   ]);
+  // null é só sessão inválida (expirou entre as chamadas); API fora do ar lança e cai no error.tsx.
+  if (!lancamentosResp || !categorias) {
+    redirect("/login?expirada=1");
+  }
 
-  const lancamentos: LancamentoDataDisplay[] = lancamentosResp?.lancamentos ?? [];
-  const total = lancamentosResp?.total ?? lancamentos.length;
+  const lancamentos: LancamentoDataDisplay[] = lancamentosResp.lancamentos;
+  const total = lancamentosResp.total;
 
   const nomeMes = new Date(ano, mes - 1, 1)
     .toLocaleString("pt-BR", { month: "long" })
@@ -178,38 +179,4 @@ export default async function LancamentosPage({
       </SidebarInset>
     </Sidebar>
   );
-}
-
-async function fetchCategorias(): Promise<
-  Array<{
-    id: number;
-    nome: string;
-    tipo: string;
-    pessoal: boolean;
-    ativo: boolean;
-  }>
-> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("sess")?.value;
-  if (!token) return [];
-  const apiUrl = urlApiServidor();
-  if (!apiUrl) return [];
-
-  try {
-    const res = await fetch(`${apiUrl}/api/categorias`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(API_TIMEOUT_MS),
-    });
-    if (!res.ok) return [];
-    return (await res.json()) as Array<{
-      id: number;
-      nome: string;
-      tipo: string;
-      pessoal: boolean;
-      ativo: boolean;
-    }>;
-  } catch {
-    return [];
-  }
 }

@@ -143,9 +143,13 @@ test("helpers da API recusam id inválido sem chamar a API", async () => {
   const lancamento = { categoriaId: 1, tipo: "SAIDA", valor: "1.00", data: "2026-01-01" };
 
   // Com id válido, cookies() lançaria fora de uma requisição: o retorno prova que parou antes.
-  expect(await editarLancamento(id, lancamento)).toBeNull();
-  expect(await excluirLancamento(id)).toBe(false);
-  expect(await editarCategoria(id, { nome: "x", tipo: "SAIDA", pessoal: false })).toBeNull();
-  expect(await desativarCategoria(id)).toBe(false);
-  expect(await salvarGrupo503020(id, "NECESSIDADES" as never)).toBeNull();
+  for (const resultado of [
+    await editarLancamento(id, lancamento),
+    await excluirLancamento(id),
+    await editarCategoria(id, { nome: "x", tipo: "SAIDA", pessoal: false }),
+    await desativarCategoria(id),
+    await salvarGrupo503020(id, "NECESSIDADES" as never),
+  ]) {
+    expect(resultado.ok).toBe(false);
+  }
 });

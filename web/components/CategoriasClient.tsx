@@ -8,6 +8,7 @@ import {
 } from "react"
 import { cn } from "@/lib/utils"
 import { mensagemStatusCategoria, podeAlternarStatus } from "@/lib/categorias"
+import type { ResultadoEscrita } from "@/lib/resultado-api"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -53,12 +54,12 @@ interface CategoriasClientProps {
   userRole: "ADMIN" | "USER"
   onCriar: (
     request: { nome: string; tipo: string; pessoal: boolean },
-  ) => Promise<CategoriaData | null>
+  ) => Promise<ResultadoEscrita<CategoriaData>>
   onEditar: (
     id: number,
     request: { nome: string; tipo: string; pessoal: boolean },
-  ) => Promise<CategoriaData | null>
-  onDesativar: (id: number) => Promise<boolean>
+  ) => Promise<ResultadoEscrita<CategoriaData>>
+  onDesativar: (id: number) => Promise<ResultadoEscrita<null>>
 }
 
 const SAIDAS_LABEL = "Saídas"
@@ -116,6 +117,7 @@ export function CategoriasClient({
   const abrirCriar = useCallback(() => {
     if (!podeEscrever) return
     resetForm()
+    setErro(null)
     setFormAberto(true)
   }, [podeEscrever, resetForm])
 
@@ -126,6 +128,7 @@ export function CategoriasClient({
       setNome(c.nome)
       setTipo(c.tipo as "ENTRADA" | "SAIDA")
       setPessoal(c.pessoal)
+      setErro(null)
       setFormAberto(true)
     },
     [podeEscrever],
@@ -157,23 +160,23 @@ export function CategoriasClient({
     try {
       if (editandoId !== null) {
         const resultado = await onEditar(editandoId, request)
-        if (resultado) {
+        if (resultado.ok) {
           setCategorias((atual) =>
-            atual.map((c) => (c.id === editandoId ? { ...c, ...resultado } : c)),
+            atual.map((c) => (c.id === editandoId ? { ...c, ...resultado.dado } : c)),
           )
           setSucesso("Categoria atualizada com sucesso.")
           setFormAberto(false)
         } else {
-          setErro("Não foi possível atualizar a categoria.")
+          setErro(resultado.mensagem)
         }
       } else {
         const resultado = await onCriar(request)
-        if (resultado) {
-          setCategorias((atual) => [resultado, ...atual])
+        if (resultado.ok) {
+          setCategorias((atual) => [resultado.dado, ...atual])
           setSucesso("Categoria criada com sucesso.")
           setFormAberto(false)
         } else {
-          setErro("Não foi possível criar a categoria.")
+          setErro(resultado.mensagem)
         }
       }
     } catch {
@@ -188,8 +191,8 @@ export function CategoriasClient({
     setLoading(true)
     setErro(null)
     try {
-      const ok = await onDesativar(c.id)
-      if (ok) {
+      const resultado = await onDesativar(c.id)
+      if (resultado.ok) {
         setCategorias((atual) =>
           atual.map((cat) =>
             cat.id === c.id ? { ...cat, ativo: false } : cat,
@@ -197,7 +200,7 @@ export function CategoriasClient({
         )
         setSucesso("Categoria desativada com sucesso.")
       } else {
-        setErro("Não foi possível alterar o status da categoria.")
+        setErro(resultado.mensagem)
       }
     } catch {
       setErro("Não foi possível conectar. Tente novamente em instantes.")
@@ -210,14 +213,14 @@ export function CategoriasClient({
     if (excluirId === null) return
     setLoading(true)
     try {
-      const ok = await onDesativar(excluirId)
-      if (ok) {
+      const resultado = await onDesativar(excluirId)
+      if (resultado.ok) {
         setCategorias((atual) =>
           atual.map((c) => (c.id === excluirId ? { ...c, ativo: false } : c)),
         )
         setSucesso("Categoria excluída com sucesso.")
       } else {
-        setErro("Não foi possível excluir a categoria.")
+        setErro(resultado.mensagem)
       }
     } catch {
       setErro("Não foi possível conectar. Tente novamente em instantes.")
@@ -292,8 +295,8 @@ export function CategoriasClient({
         )}
       </div>
 
-      {/* Alert de erro */}
-      {erro && (
+      {/* Alert de erro — com o formulário aberto aparece dentro dele (aqui ficaria atrás do modal) */}
+      {erro && !formAberto && (
         <Alert variant="destructive" role="alert" className="mb-4">
           <AlertDescription>{erro}</AlertDescription>
         </Alert>
@@ -393,7 +396,13 @@ export function CategoriasClient({
 
       {/* Dialog criar/editar */}
       {podeEscrever && formAberto && (
-        <Dialog open={formAberto} onOpenChange={setFormAberto}>
+        <Dialog
+          open={formAberto}
+          onOpenChange={(aberto) => {
+            setFormAberto(aberto)
+            setErro(null)
+          }}
+        >
           <DialogTrigger asChild>
             <button style={{ display: "none" }} aria-hidden="true" />
           </DialogTrigger>
@@ -477,12 +486,19 @@ export function CategoriasClient({
                 </Label>
               </div>
 
+              {erro && (
+                <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                  {erro}
+                </p>
+              )}
+
               <DialogFooter className="col-span-full px-0 pb-0 pt-2">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => {
                     setFormAberto(false)
+                    setErro(null)
                     resetForm()
                   }}
                   className="w-full sm:w-auto"
