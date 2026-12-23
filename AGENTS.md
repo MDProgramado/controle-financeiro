@@ -49,7 +49,7 @@ npx tsc --noEmit
 npx playwright test e2e/frontend-fixes.spec.ts e2e/google-oauth.spec.ts  # specs unitárias, sem servidor
 ```
 
-Testes Docker-backed (Testcontainers, Postgres 16): `.\mvnw.cmd test "-Dsurefire.excludes="` — exige Docker ativo; não roda em CI sem serviço Docker. Não há base compartilhada de Testcontainers: cada `*IntegrationTest` declara seu próprio `@Container @ServiceConnection` (débito técnico conhecido).
+Testes Docker-backed (Testcontainers, Postgres 16): `.\mvnw.cmd verify` (failsafe) ou `.\mvnw.cmd test "-Dsurefire.excludes="` — exige Docker ativo. A CI roda esses testes pelo `verify`. Não há base compartilhada de Testcontainers: cada `*IntegrationTest` declara seu próprio `@Container @ServiceConnection` (débito técnico conhecido).
 
 CI: `.github/workflows/ci.yml` (Java 21 + Node 22) roda os gates acima em PR/push para `main`, sem segredos de deploy. Build da API no Render (`api/Dockerfile`) executa `mvn clean verify` (unitários + spotless) antes de empacotar.
 
@@ -68,47 +68,3 @@ Sempre siga esta ordem ao desenvolver novas funcionalidades (dentro dos comandos
 1. **Lógica e Backend (Java / Spring Boot):** Use as práticas da skill `superpowers` (planejamento e TDD rigoroso com JUnit/Testcontainers antes de implementar). Garanta precisão com `BigDecimal` e isolamento por `empresa_id`.
 2. **Frontend e UI (Next.js / TypeScript):** Use a skill `design-taste-frontend` para qualquer alteração visual, mantendo o dashboard financeiro limpo, alinhado e validando no navegador.
 3. **Revisão Final e Segurança:** Antes de concluir tarefas grandes ou deploy (Render/Vercel), verifique falhas de autenticação, JWT e exposição de dados com `security-audit`, e valide meta tags das páginas públicas com `seo-audit`.
-
-<!-- GSD:stack-start source:STACK.md -->
-## Technology Stack
-
-Technology stack not yet documented. Will populate after codebase mapping or first phase.
-<!-- GSD:stack-end -->
-
-<!-- GSD:conventions-start source:CONVENTIONS.md -->
-## Conventions
-
-Conventions not yet established. Will populate as patterns emerge during development.
-<!-- GSD:conventions-end -->
-
-<!-- GSD:architecture-start source:ARCHITECTURE.md -->
-## Architecture
-
-Architecture not yet mapped. Follow existing patterns found in the codebase.
-<!-- GSD:architecture-end -->
-
-<!-- GSD:skills-start source:skills/ -->
-## Project Skills
-
-No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.github/skills/`, or `.codex/skills/` with a `SKILL.md` index file.
-<!-- GSD:skills-end -->
-
-<!-- GSD:workflow-start source:GSD defaults -->
-## GSD Workflow Enforcement
-
-Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
-
-Use these entry points:
-- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
-- `/gsd-debug` for investigation and bug fixing
-- `/gsd-execute-phase` for planned phase work
-
-Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
-<!-- GSD:workflow-end -->
-
-<!-- GSD:profile-start -->
-## Developer Profile
-
-> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
-> This section is managed by `generate-claude-profile` -- do not edit manually.
-<!-- GSD:profile-end -->

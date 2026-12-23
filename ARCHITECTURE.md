@@ -3,6 +3,7 @@
 **Atualizado em:** 2026-11-25
 **Escopo:** arquitetura ponta a ponta (browser → BFF → API → banco → integrações), com o racional das decisões.
 **Convenção:** referências no formato `caminho/arquivo:linha` apontam para o estado atual do working tree. Quando uma documentação antiga diverge do código, o código prevalece — as divergências estão mapeadas na [seção 11](#11-documentação-desatualizada-e-como-ler).
+**Arquivos de planejamento:** a pasta `.planning/` saiu do repositório em 2026-12-23. As referências a ela continuam valendo no histórico do Git: `git log --all -- .planning/STATE.md` mostra os commits em que cada arquivo existia.
 
 ---
 
@@ -434,7 +435,7 @@ Cada linha responde: **o que**, **por quê**, **o que foi descartado** e **qual 
 | ID | Decisão | Por quê | Alternativa descartada | Consequência |
 |---|---|---|---|---|
 | A34 | Docker no Render | Render não tem runtime Java nativo | Build Maven direto | `mvn clean verify` no build da imagem |
-| A35 | Testes Docker-free no CI | GitHub Actions não tem serviço Docker aqui | Rodar Testcontainers no CI | ITs viram gate manual local |
+| A35 | Testes de integração com Testcontainers na CI | O runner `ubuntu-latest` já tem Docker, e o `verify` roda o failsafe com PostgreSQL real | Deixar os ITs só como verificação manual | O job da API leva cerca de 5 min |
 | A36 | Segredos `sync:false` / server-only | Threat model T-4-01/T-4-02 | Valores versionados | Rotação é tarefa do dono do ambiente |
 | A37 | Deploy nativo por push, sem CI de deploy | Simplicidade pedida no brief | Pipeline de deploy no GitHub | Sem promoção automática entre ambientes |
 | A38 | ctx único (desvio D-08) | Entregar mais rápido | staging + produção | Preview pode apontar para produção |
@@ -459,8 +460,9 @@ npx tsc --noEmit
 npx playwright test e2e/frontend-fixes.spec.ts e2e/google-oauth.spec.ts
 ```
 
-Testes Docker-backed (manual, exige Docker ativo): `.\mvnw.cmd test "-Dsurefire.excludes="`.
-CI: `.github/workflows/ci.yml` roda os gates acima (com quatro specs Playwright) em PR e push para `main`.
+Testes Docker-backed (exige Docker ativo): `.\mvnw.cmd verify`, que roda o failsafe, ou `.\mvnw.cmd test "-Dsurefire.excludes="`.
+CI: `.github/workflows/ci.yml` roda `./mvnw -B verify` (unitários e integração), Spotless, lint, `tsc`, sete specs
+Playwright sem servidor e o build, em PR e push para `main`.
 
 ---
 
