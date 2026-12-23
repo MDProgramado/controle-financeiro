@@ -1,6 +1,6 @@
 # Controle Financeiro
 
-[![CI](https://github.com/MDProgramado/controle_gastos-/actions/workflows/ci.yml/badge.svg)](https://github.com/MDProgramado/controle_gastos-/actions/workflows/ci.yml)
+[![CI](https://github.com/MDProgramado/pluton-finance-ia/actions/workflows/ci.yml/badge.svg)](https://github.com/MDProgramado/pluton-finance-ia/actions/workflows/ci.yml)
 
 Sistema multiempresa de entradas, saídas e contas a pagar em que o saldo bate ao centavo. Importa extratos em PDF e
 responde perguntas sobre as finanças, pelo site ou pelo WhatsApp, sem deixar a IA inventar números.
@@ -8,6 +8,8 @@ responde perguntas sobre as finanças, pelo site ou pelo WhatsApp, sem deixar a 
 **Java 21 · Spring Boot 4 · PostgreSQL + pgvector · Spring AI · Next.js 16 · TypeScript**
 
 [Ver no ar](https://pluton-finance-ia.vercel.app) · [Arquitetura completa](ARCHITECTURE.md)
+
+![Painel do mês com saldo, entradas, saídas e gráficos. Dados fictícios.](docs/img/painel.png)
 
 ## O problema
 
@@ -66,6 +68,14 @@ As 41 decisões registradas, com as alternativas descartadas, estão em [ARCHITE
   no ar.
 - A cada push, a CI roda todos os testes da API, o Spotless, o lint, a checagem de tipos, os testes do front-end e o
   build.
+
+## Telas
+
+Prints com dados fictícios, tirados de uma instalação local.
+
+| Lançamentos com o assistente ao lado | Importação de PDF | Painel no celular |
+|---|---|---|
+| ![Lista de lançamentos do mês com filtros e o assistente Pluton](docs/img/lancamentos.png) | ![Tela de envio de PDFs, com as etapas envio, revisão e gravação](docs/img/importar-pdf.png) | ![Painel do mês em tela de celular](docs/img/painel-celular.png) |
 
 ## Arquitetura
 
