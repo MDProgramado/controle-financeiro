@@ -7,7 +7,7 @@ responde perguntas sobre as finanças, pelo site ou pelo WhatsApp, sem deixar a 
 
 **Java 21 · Spring Boot 4 · PostgreSQL + pgvector · Spring AI · Next.js 16 · TypeScript**
 
-[Ver no ar](https://controle-gastos-three-blond.vercel.app) · [Arquitetura completa](ARCHITECTURE.md)
+[Ver no ar](https://pluton-finance-ia.vercel.app) · [Arquitetura completa](ARCHITECTURE.md)
 
 ## O problema
 
