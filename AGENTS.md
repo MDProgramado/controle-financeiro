@@ -49,7 +49,7 @@ npx tsc --noEmit
 npx playwright test e2e/frontend-fixes.spec.ts e2e/google-oauth.spec.ts  # specs unitárias, sem servidor
 ```
 
-Testes Docker-backed (Testcontainers, Postgres 16): `.\mvnw.cmd test "-Dsurefire.excludes="` — exige Docker ativo; não roda em CI sem serviço Docker. Não há base compartilhada de Testcontainers: cada `*IntegrationTest` declara seu próprio `@Container @ServiceConnection` (débito técnico conhecido).
+Testes Docker-backed (Testcontainers, Postgres 16): `.\mvnw.cmd verify` (failsafe) ou `.\mvnw.cmd test "-Dsurefire.excludes="` — exige Docker ativo. A CI roda esses testes pelo `verify`. Não há base compartilhada de Testcontainers: cada `*IntegrationTest` declara seu próprio `@Container @ServiceConnection` (débito técnico conhecido).
 
 CI: `.github/workflows/ci.yml` (Java 21 + Node 22) roda os gates acima em PR/push para `main`, sem segredos de deploy. Build da API no Render (`api/Dockerfile`) executa `mvn clean verify` (unitários + spotless) antes de empacotar.
 

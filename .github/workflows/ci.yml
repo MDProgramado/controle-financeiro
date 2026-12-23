@@ -22,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Unit tests (Docker-free)
+      - name: Testes unitários e de integração (Testcontainers)
         run: ./mvnw -B verify
       - name: Spotless
         run: ./mvnw -B spotless:check

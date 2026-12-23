@@ -60,8 +60,12 @@ As 41 decisões registradas, com as alternativas descartadas, estão em [ARCHITE
 - **95% de acerto da IA** na avaliação de 40 casos (38 de 40), contra 87,5% do motor anterior (35 de 40). A amostra é
   pequena: serve como critério de troca, não como garantia em produção.
 - **Nenhuma das 3 tentativas de *prompt injection*** da avaliação passou.
-- **743 testes na API**, sendo 205 de integração com PostgreSQL real (Testcontainers), e **155 no front-end**.
-- A CI roda os testes unitários, o lint e a checagem de tipos a cada push.
+- **Em uso por 4 pessoas**, com 6 extratos em PDF processados.
+- **806 testes na API**: 596 unitários e 210 de integração com PostgreSQL real (Testcontainers).
+- **105 testes do front-end** rodam na CI com Playwright, sem servidor. Os de ponta a ponta precisam da API e do site
+  no ar.
+- A cada push, a CI roda todos os testes da API, o Spotless, o lint, a checagem de tipos, os testes do front-end e o
+  build.
 
 ## Arquitetura
 
@@ -106,7 +110,7 @@ Entre com `admin@controle.com` e a senha que você definiu em `SEED_ADMIN_PASSWO
 
 ```bash
 cd api && ./mvnw test                          # unitários, sem Docker
-cd api && ./mvnw test "-Dsurefire.excludes="   # inclui integração com PostgreSQL real
+cd api && ./mvnw verify                        # unitários e integração com PostgreSQL real, como na CI (precisa de Docker)
 cd web && npx playwright test                  # com API e site no ar; defina E2E_EMAIL e E2E_SENHA
 ```
 
