@@ -39,3 +39,7 @@ blob-report/
 hs_err_pid*
 replay_pid*
 *.log
+
+# Arquivos de trabalho de agentes de IA
+.planning/
+HANDOFF-*.md

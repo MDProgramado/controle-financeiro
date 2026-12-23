@@ -3,6 +3,7 @@
 **Atualizado em:** 2026-11-25
 **Escopo:** arquitetura ponta a ponta (browser → BFF → API → banco → integrações), com o racional das decisões.
 **Convenção:** referências no formato `caminho/arquivo:linha` apontam para o estado atual do working tree. Quando uma documentação antiga diverge do código, o código prevalece — as divergências estão mapeadas na [seção 11](#11-documentação-desatualizada-e-como-ler).
+**Arquivos de planejamento:** a pasta `.planning/` saiu do repositório em 2026-12-23. As referências a ela continuam valendo no histórico do Git: `git log --all -- .planning/STATE.md` mostra os commits em que cada arquivo existia.
 
 ---
 

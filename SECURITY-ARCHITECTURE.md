@@ -4,6 +4,7 @@
 **Escopo:** segurança ponta a ponta (browser → BFF → API → banco → integrações), com controles implementados, lacunas e responsabilidades de validação.
 **Convenção:** referências no formato `caminho/arquivo:linha` apontam para o estado atual do working tree. Quando documentação antiga diverge do código, o código prevalece.
 **Relação com outros documentos:** `ARCHITECTURE.md` descreve o sistema; `SECURITY.md` é o relatório de auditoria de 2026-11-21 (commit `8b726a9`) e permanece intacto como baseline. Este arquivo é a visão arquitetural atualizada.
+**Arquivos de planejamento:** a pasta `.planning/` saiu do repositório em 2026-12-23. As referências a ela continuam valendo no histórico do Git: `git log --all -- .planning/STATE.md` mostra os commits em que cada arquivo existia.
 
 ---
 
