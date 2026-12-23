@@ -30,8 +30,8 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long> {
   @EntityGraph(attributePaths = "categoria")
   @Query(
       "select l from Lancamento l where l.empresa.id = :empresaId and l.usuario.id = :usuarioId"
-          + " and (:dataInicio is null or l.data >= :dataInicio)"
-          + " and (:dataFim is null or l.data < :dataFim)"
+          + " and (cast(:dataInicio as LocalDate) is null or l.data >= :dataInicio)"
+          + " and (cast(:dataFim as LocalDate) is null or l.data < :dataFim)"
           + " and (:tipo is null or l.tipo = :tipo)"
           + " and (:categoriaId is null or l.categoria.id = :categoriaId)"
           + " order by l.data desc, l.id desc")
