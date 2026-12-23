@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { formatarBRL } from "@/lib/format"
+import { formatarBRL, percentualDaApi } from "@/lib/format"
 
 export const MONETARY = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -23,11 +23,6 @@ type DashboardKPIsProps = {
   saldoMesAnterior: bigint
 }
 
-function percentualNum(p: string): number {
-  return (
-    Math.abs(Number(p.replace(/[^0-9,-]/g, "").replace(",", "."))) || 0
-  )
-}
 
 /**
  * Linha de números do dashboard: stats editoriais (borda em cima, sem card) —
@@ -71,7 +66,7 @@ export function DashboardKPIs({
               : "text-destructive bg-destructive/10"
           }`}
         >
-          {variacaoEntradas >= ZERO ? "▲" : "▼"} {percentualNum(percentualEntradas)}%
+          {variacaoEntradas >= ZERO ? "▲" : "▼"} {percentualDaApi(percentualEntradas)}%
         </Badge>
       ),
       legenda: `Mês anterior: ${formatarBRL(totalEntradasMesAnterior)}`,
@@ -89,7 +84,7 @@ export function DashboardKPIs({
               : "text-destructive bg-destructive/10"
           }`}
         >
-          {variacaoSaidas <= ZERO ? "▼" : "▲"} {percentualNum(percentualSaidas)}%
+          {variacaoSaidas <= ZERO ? "▼" : "▲"} {percentualDaApi(percentualSaidas)}%
         </Badge>
       ),
       legenda: `Mês anterior: ${formatarBRL(totalSaidasMesAnterior)}`,

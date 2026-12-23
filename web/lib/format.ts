@@ -38,6 +38,14 @@ export function formatarPercentual(centavos: bigint, total: bigint): string {
   return `${inteira.toString()},${decenas.toString().padStart(2, "0")}%`;
 }
 
+/**
+ * Valor absoluto de um percentual da API ("-1.49", "12.00" ou "—"). A API usa ponto decimal;
+ * apagar o ponto transformava -1,49% em 149%.
+ */
+export function percentualDaApi(p: string): number {
+  return Math.abs(Number(p.replace(",", ".").replace(/[^0-9.-]/g, ""))) || 0;
+}
+
 export function progressoPercentual(centavos: bigint, total: bigint): number {
   return Math.min(100, Number(basisPoints(centavos, total)) / 100);
 }
