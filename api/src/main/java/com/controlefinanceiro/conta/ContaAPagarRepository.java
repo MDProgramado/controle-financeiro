@@ -29,8 +29,8 @@ public interface ContaAPagarRepository extends JpaRepository<ContaAPagar, Long> 
       "select c from ContaAPagar c left join fetch c.categoria where c.empresa.id = :empresaId"
           + " and c.usuario.id = :usuarioId"
           + " and (:pago is null or c.pago = :pago)"
-          + " and (:vencimentoDe is null or c.vencimento >= :vencimentoDe)"
-          + " and (:vencimentoAte is null or c.vencimento <= :vencimentoAte)"
+          + " and (cast(:vencimentoDe as LocalDate) is null or c.vencimento >= :vencimentoDe)"
+          + " and (cast(:vencimentoAte as LocalDate) is null or c.vencimento <= :vencimentoAte)"
           + " order by c.vencimento asc nulls last, c.id asc")
   List<ContaAPagar> findByEmpresaIdAndUsuarioIdAndFiltros(
       @Param("empresaId") Long empresaId,

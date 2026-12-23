@@ -12,6 +12,7 @@ import {
   agruparCategorias,
   formatarBRL,
   formatarPercentual,
+  percentualDaApi,
   progressoPercentual,
   valoresParaGrafico,
 } from "../lib/format";
@@ -77,6 +78,13 @@ test("formata BRL e percentual a partir de centavos", () => {
   expect(formatarBRL(BigInt(1))).toBe("R$ 0,01");
   expect(formatarPercentual(BigInt(123456), BigInt(200000))).toBe("61,73%");
   expect(progressoPercentual(BigInt(123456), BigInt(200000))).toBe(61.73);
+});
+
+test("percentual da API mantém o ponto decimal", () => {
+  expect(percentualDaApi("-1.49")).toBe(1.49);
+  expect(percentualDaApi("0.24")).toBe(0.24);
+  expect(percentualDaApi("12.00")).toBe(12);
+  expect(percentualDaApi("—")).toBe(0);
 });
 
 test("agrupa top 5 e Outros ordenando por centavos", () => {
